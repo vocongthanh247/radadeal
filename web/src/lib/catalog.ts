@@ -7,7 +7,7 @@ export function loadCatalog(): CatalogData {
   if (!fs.existsSync(filePath)) {
     return {
       updated_at: new Date().toISOString(),
-      base_url: "https://radardealvn.com",
+      base_url: "https://radadeal.pages.dev",
       products: [],
       vouchers: [],
     };

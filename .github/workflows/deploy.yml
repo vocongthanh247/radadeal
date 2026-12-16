@@ -39,7 +39,7 @@ jobs:
       - name: Refresh live deals with Rust deal-engine
         env:
           ACCESSTRADE_API_KEY: ${{ secrets.ACCESSTRADE_API_KEY }}
-          SITE_BASE_URL: ${{ vars.SITE_BASE_URL || 'https://vocongthanh247.github.io/radadeal' }}
+          SITE_BASE_URL: ${{ vars.SITE_BASE_URL || 'https://radadeal.pages.dev' }}
         run: |
           if [ -n "$ACCESSTRADE_API_KEY" ]; then
             cargo run --release -- export-data --out web/public/data/catalog.json

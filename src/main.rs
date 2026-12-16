@@ -67,7 +67,7 @@ enum Commands {
         url: String,
     },
 
-    /// Generate the static website (dist/) for radardealvn.com
+    /// Generate the static website (dist/) for radadeal.pages.dev
     BuildSite {
         /// Maximum number of deals to include on the homepage
         #[arg(short, long, default_value_t = 24)]
@@ -112,7 +112,7 @@ async fn main() -> Result<()> {
         } => {
             let storage = DealStorage::open("deals.db")?;
             let base_url = std::env::var("SITE_BASE_URL")
-                .unwrap_or_else(|_| "https://radardealvn.com".to_string());
+                .unwrap_or_else(|_| "https://radadeal.pages.dev".to_string());
             let mut deals = client
                 .fetch_coupons(merchant.as_deref(), limit, keyword.as_deref())
                 .await?;
@@ -184,7 +184,7 @@ async fn main() -> Result<()> {
 
         Commands::BuildSite { limit, out_dir } => {
             let base_url = std::env::var("SITE_BASE_URL")
-                .unwrap_or_else(|_| "https://radardealvn.com".to_string());
+                .unwrap_or_else(|_| "https://radadeal.pages.dev".to_string());
             let mut deals = client.fetch_coupons(Some("shopee"), limit, None).await?;
             if let Ok(tiki_deals) = client.fetch_coupons(Some("tikivn"), 6, None).await {
                 deals.extend(tiki_deals);
@@ -198,7 +198,7 @@ async fn main() -> Result<()> {
 
         Commands::ExportData { out } => {
             let base_url = std::env::var("SITE_BASE_URL")
-                .unwrap_or_else(|_| "https://radardealvn.com".to_string());
+                .unwrap_or_else(|_| "https://radadeal.pages.dev".to_string());
             let mut vouchers = client.fetch_coupons(Some("shopee"), 24, None).await?;
             if let Ok(tiki_v) = client.fetch_coupons(Some("tikivn"), 8, None).await {
                 vouchers.extend(tiki_v);

@@ -73,7 +73,7 @@ export default function DealActionButtons({ code, affLink, platform, shareUrl }:
         className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 py-2.5 text-xs font-bold text-zinc-600 transition hover:border-zinc-900 hover:text-zinc-950"
       >
         {shared ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Share2 className="h-3.5 w-3.5" />}
-        <span>{shared ? "Đã copy link chia sẻ!" : "Copy link radardealvn.com"}</span>
+        <span>{shared ? "Đã copy link chia sẻ!" : "Copy link radadeal.pages.dev"}</span>
       </button>
     </div>
   );

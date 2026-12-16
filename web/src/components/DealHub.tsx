@@ -864,7 +864,7 @@ export default function DealHub({ catalog }: Props) {
                       onClick={() => {
                         const url = `${catalog.base_url.replace(/\/$/, "")}/d/${slug}/`;
                         navigator.clipboard?.writeText(url).catch(() => {});
-                        showToast("Đã copy link radardealvn.com!");
+                        showToast("Đã copy link radadeal.pages.dev!");
                       }}
                       className="rounded-xl border border-zinc-200 py-2.5 text-xs font-bold text-zinc-700 hover:border-zinc-900"
                     >

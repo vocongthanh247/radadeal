@@ -356,7 +356,7 @@ fn render_deal_page(deal: &CouponDeal, related: &[&CouponDeal], base_url: &str) 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{} • {full_title} — Rada Deal</title>
   <meta property="og:title" content="{} • {full_title}" />
-  <meta property="og:description" content="Copy mã giảm giá {shop} & mở {platform} chính hãng tại radardealvn.com" />
+  <meta property="og:description" content="Copy mã giảm giá {shop} & mở {platform} chính hãng tại radadeal.pages.dev" />
   <meta property="og:image" content="{og_image}" />
   <link rel="icon" href="/assets/avatar.jpg" />
   {FONTS}
@@ -428,7 +428,7 @@ fn render_deal_page(deal: &CouponDeal, related: &[&CouponDeal], base_url: &str) 
         <div class="chips">{chips}</div>
         {code_area}
         <div class="share-row">
-          <span>radardealvn.com/d/{slug}/</span>
+          <span>radadeal.pages.dev/d/{slug}/</span>
           <button type="button" class="share-btn" onclick="copyShare('{share_url}')">Copy link deal</button>
         </div>
       </div>
@@ -642,8 +642,8 @@ fn render_index_page(deals: &[CouponDeal], base_url: &str) -> String {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Rada Deal — Trạm Radar Săn Mã Giảm Giá Thật | radardealvn.com</title>
-  <meta name="description" content="Trạm săn mã giảm giá Shopee & Tiki chọn lọc 24/7 — Không sale ảo, lưu deal dùng sau, copy 1 chạm tại radardealvn.com." />
+  <title>Rada Deal — Trạm Radar Săn Mã Giảm Giá Thật | radadeal.pages.dev</title>
+  <meta name="description" content="Trạm săn mã giảm giá Shopee & Tiki chọn lọc 24/7 — Không sale ảo, lưu deal dùng sau, copy 1 chạm tại radadeal.pages.dev." />
   <meta property="og:title" content="Rada Deal — Săn Mã Giảm Giá Thật Mỗi Ngày" />
   <meta property="og:image" content="{og_image}" />
   <link rel="icon" href="/assets/avatar.jpg" />
@@ -1134,7 +1134,7 @@ fn render_index_page(deals: &[CouponDeal], base_url: &str) -> String {
       <a class="brand" href="/">
         <img src="/assets/avatar.jpg" alt="Rada Deal" />
         <span class="brand-title">RADA DEAL</span>
-        <span class="brand-domain">radardealvn.com</span>
+        <span class="brand-domain">radadeal.pages.dev</span>
       </a>
       <div class="hdr-right">
         <a class="hdr-pill" href="https://www.facebook.com/radadealvn/" target="_blank" rel="noopener">
@@ -1228,7 +1228,7 @@ fn render_index_page(deals: &[CouponDeal], base_url: &str) -> String {
   </aside>
 
   <footer>
-    <strong>Rada Deal</strong> (radardealvn.com) — Trạm radar tự động săn deal &amp; mã giảm giá chính hãng.
+    <strong>Rada Deal</strong> (radadeal.pages.dev) — Trạm radar tự động săn deal &amp; mã giảm giá chính hãng.
   </footer>
 
   <div class="toast" id="toast" role="status" aria-live="polite">Đã copy!</div>
@@ -1356,7 +1356,7 @@ fn render_index_page(deals: &[CouponDeal], base_url: &str) -> String {
         <button type="button" class="dr-cta" onclick="copyAndOpen('${{d.code}}', '${{d.aff}}')">${{d.code ? 'Copy mã & Mở ' + d.platform + ' ngay →' : 'Mở ' + d.platform + ' ngay →'}}</button>
         <div class="dr-share">
           <a href="/d/${{d.slug}}/">Mở trang riêng</a>
-          <button type="button" onclick="navigator.clipboard.writeText('${{d.share}}').then(() => showToast('Đã copy link radardealvn.com!'))">Copy link chia sẻ</button>
+          <button type="button" onclick="navigator.clipboard.writeText('${{d.share}}').then(() => showToast('Đã copy link radadeal.pages.dev!'))">Copy link chia sẻ</button>
         </div>
       `;
       document.getElementById('drBg').classList.add('open');
