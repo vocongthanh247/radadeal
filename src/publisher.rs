@@ -148,6 +148,100 @@ pub async fn publish_facebook_page(
     Ok(post_id)
 }
 
+/// Format an Instagram feed caption (directs users to Bio link radadeal.pages.dev).
+pub fn format_ig_caption(deal: &CouponDeal) -> String {
+    let mut lines = vec![
+        format!("📡 RADA DEAL • {}", deal.shop_name),
+        String::new(),
+        format!("🔥 {}", deal.title),
+    ];
+
+    if let Some(code) = &deal.coupon_code {
+        lines.push(format!("🎟 Mã giảm giá: {code}"));
+    }
+
+    if let Some(end) = &deal.end_time {
+        lines.push(format!("⏳ Hạn dùng đến: {end}"));
+    }
+
+    lines.push(String::new());
+    lines.push("👉 Link săn deal & copy mã 1 chạm để sẵn ở Bio (radadeal.pages.dev)!".to_string());
+    lines.push("#RadaDeal #SanSale #MaGiamGia #Shopee #DealNgon".to_string());
+
+    lines.join("\n")
+}
+
+/// Publish a photo post to an Instagram Business/Creator account via Meta Graph API.
+/// Requires `instagram_basic` and `instagram_content_publish` permissions.
+pub async fn publish_instagram(
+    ig_user_id: &str,
+    access_token: &str,
+    deal: &CouponDeal,
+) -> Result<String> {
+    let image_url = deal
+        .image
+        .as_deref()
+        .context("Instagram requires a public image_url; this deal has no image")?;
+
+    let client = reqwest::Client::new();
+    let caption = format_ig_caption(deal);
+
+    // Step 1: Create media container
+    let create_url = format!("{FB_GRAPH_API}/{ig_user_id}/media");
+    let create_resp = client
+        .post(&create_url)
+        .json(&json!({
+            "image_url": image_url,
+            "caption": caption,
+            "access_token": access_token,
+        }))
+        .send()
+        .await
+        .context("Failed to call Instagram /media API")?;
+
+    let create_status = create_resp.status();
+    let create_body = create_resp.text().await.unwrap_or_default();
+    if !create_status.is_success() {
+        bail!("Instagram /media error ({create_status}): {create_body}");
+    }
+
+    let parsed: Value = serde_json::from_str(&create_body)?;
+    let creation_id = parsed
+        .get("id")
+        .and_then(|v| v.as_str())
+        .context("Missing creation_id in Instagram /media response")?;
+
+    // Brief pause so Meta finishes fetching the remote image before publishing
+    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+
+    // Step 2: Publish media container
+    let pub_url = format!("{FB_GRAPH_API}/{ig_user_id}/media_publish");
+    let pub_resp = client
+        .post(&pub_url)
+        .json(&json!({
+            "creation_id": creation_id,
+            "access_token": access_token,
+        }))
+        .send()
+        .await
+        .context("Failed to call Instagram /media_publish API")?;
+
+    let pub_status = pub_resp.status();
+    let pub_body = pub_resp.text().await.unwrap_or_default();
+    if !pub_status.is_success() {
+        bail!("Instagram /media_publish error ({pub_status}): {pub_body}");
+    }
+
+    let pub_parsed: Value = serde_json::from_str(&pub_body)?;
+    let media_id = pub_parsed
+        .get("id")
+        .and_then(|v| v.as_str())
+        .context("Missing id in Instagram /media_publish response")?
+        .to_string();
+
+    Ok(media_id)
+}
+
 /// Send a formatted message to a Telegram channel/group if credentials are configured.
 pub async fn send_telegram(bot_token: &str, chat_id: &str, text: &str) -> Result<()> {
     let url = format!("https://api.telegram.org/bot{bot_token}/sendMessage");

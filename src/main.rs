@@ -21,6 +21,7 @@ struct Cli {
 #[derive(Copy, Clone, Debug, ValueEnum)]
 enum PublishTarget {
     Facebook,
+    Instagram,
     Telegram,
 }
 
@@ -146,6 +147,17 @@ async fn main() -> Result<()> {
                             println!(
                                 "\n✅ Published to Facebook Page! Post ID: {post_id} (affiliate link dropped in 1st comment)"
                             );
+                        }
+                        PublishTarget::Instagram => {
+                            let ig_id = std::env::var("IG_USER_ID")
+                                .context("Missing IG_USER_ID in .env")?;
+                            let page_token = std::env::var("FB_PAGE_ACCESS_TOKEN")
+                                .context("Missing FB_PAGE_ACCESS_TOKEN in .env")?;
+
+                            println!("{}", publisher::format_ig_caption(deal));
+                            let media_id =
+                                publisher::publish_instagram(&ig_id, &page_token, deal).await?;
+                            println!("\n✅ Published to Instagram! Media ID: {media_id}");
                         }
                         PublishTarget::Telegram => {
                             let token = std::env::var("TELEGRAM_BOT_TOKEN")
