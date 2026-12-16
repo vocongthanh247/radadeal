@@ -396,3 +396,30 @@ impl AccessTradeClient {
         serde_json::from_str(&body).context("Failed to parse JSON response")
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extracts_shop_name_from_bracket_prefix() {
+        assert_eq!(
+            extract_shop_name("[WMF Official Store]-Giảm 13%", "shopee"),
+            "WMF Official Store"
+        );
+        assert_eq!(
+            extract_shop_name("Giảm 50,000 VNĐ toàn sàn", "shopee"),
+            "shopee"
+        );
+    }
+
+    #[test]
+    fn filters_out_zero_and_tiny_deals() {
+        assert!(!is_good_deal("[GOSUMO]-Giảm 10%-tối đa 0 VNĐ cho đơn tối thiểu 0 VNĐ"));
+        assert!(!is_good_deal("[Shop A]-Giảm 5% cho đơn 100,000 VNĐ"));
+        assert!(!is_good_deal("[Shop B]-Giảm 10,000 VNĐ cho đơn 99,000 VNĐ"));
+        assert!(is_good_deal("[WMF Official Store]-Giảm 13%-tối đa 4,000,000 VNĐ"));
+        assert!(is_good_deal("[HLA Garment Store]-Giảm 180,000 VNĐ cho đơn tối thiểu 399,000 VNĐ"));
+    }
+}
+
