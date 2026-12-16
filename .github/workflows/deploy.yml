@@ -1,0 +1,80 @@
+name: Deploy Rada Deal to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Auto-refresh deals & redeploy every 3 hours (UTC)
+    - cron: "0 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Refresh Deals & Build Static Site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Safety check — ensure no .env tracked
+        run: |
+          if git ls-files --error-unmatch .env 2>/dev/null; then
+            echo "❌ .env must never be committed!"
+            exit 1
+          fi
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Refresh live deals with Rust deal-engine
+        env:
+          ACCESSTRADE_API_KEY: ${{ secrets.ACCESSTRADE_API_KEY }}
+          SITE_BASE_URL: ${{ vars.SITE_BASE_URL || 'https://vocongthanh247.github.io/radadeal' }}
+        run: |
+          if [ -n "$ACCESSTRADE_API_KEY" ]; then
+            cargo run --release -- export-data --out web/public/data/catalog.json
+          else
+            echo "⚠️ ACCESSTRADE_API_KEY secret not set; using existing catalog.json"
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build Next.js static export
+        working-directory: web
+        env:
+          NEXT_PUBLIC_BASE_PATH: ${{ vars.NEXT_PUBLIC_BASE_PATH || '/radadeal' }}
+        run: |
+          npm ci
+          npm run build
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/out
+
+  deploy:
+    name: Deploy to GitHub Pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

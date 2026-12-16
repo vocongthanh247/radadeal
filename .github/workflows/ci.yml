@@ -1,0 +1,65 @@
+name: CI — Security, Rust & Web Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  secret-scan:
+    name: Secret & Hygiene Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify no .env or SQLite DB files are tracked
+        run: |
+          if git ls-files --error-unmatch .env 2>/dev/null || [ -n "$(git ls-files '*.db')" ]; then
+            echo "❌ Forbidden secret or local database file is tracked in Git!"
+            exit 1
+          fi
+          echo "✅ No .env or *.db files tracked."
+
+      - name: Run Gitleaks secret scanner
+        run: |
+          GITLEAKS_VER="8.24.2"
+          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VER}/gitleaks_${GITLEAKS_VER}_linux_x64.tar.gz" | tar -xz gitleaks
+          ./gitleaks detect --source . --verbose --redact
+
+  rust-check:
+    name: Rust Check & Clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check & Lint Rust
+        run: |
+          cargo check
+          cargo clippy --all-targets
+
+  web-check:
+    name: Next.js Typecheck & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run build

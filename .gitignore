@@ -1,0 +1,10 @@
+/target
+/dist
+.env
+*.db
+*.db-shm
+*.db-wal
+.DS_Store
+web/node_modules
+web/.next
+web/out

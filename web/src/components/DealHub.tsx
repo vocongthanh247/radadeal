@@ -1,0 +1,978 @@
+"use client";
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowRight,
+  Bookmark,
+  Check,
+  Clock,
+  Copy,
+  ExternalLink,
+  Flame,
+  Search,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Tag,
+  Ticket,
+  X,
+} from "lucide-react";
+import type { CatalogData, ProductDeal, VoucherDeal } from "@/types/deal";
+import {
+  cleanVoucherTitle,
+  formatVnd,
+  parseVoucher,
+  shortDate,
+  voucherSlug,
+} from "@/lib/format";
+
+interface Props {
+  catalog: CatalogData;
+}
+
+type SectionTab = "all" | "products" | "vouchers";
+type VoucherFilter = "all" | "shopee" | "tikivn" | "official";
+type SortMode = "featured" | "discount" | "expiry";
+
+const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH || "";
+
+export default function DealHub({ catalog }: Props) {
+  const [section, setSection] = useState<SectionTab>("all");
+  const [query, setQuery] = useState("");
+  const [voucherFilter, setVoucherFilter] = useState<VoucherFilter>("all");
+  const [sortMode, setSortMode] = useState<SortMode>("featured");
+  const [savedIds, setSavedIds] = useState<string[]>([]);
+  const [savedOpen, setSavedOpen] = useState(false);
+  const [activeVoucher, setActiveVoucher] = useState<VoucherDeal | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [countdown, setCountdown] = useState({ h: "00", m: "00", s: "00", slot: 18 });
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem("radadeal_saved_v2") || "[]");
+      if (Array.isArray(stored)) setSavedIds(stored);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    const updateClock = () => {
+      const slots = [0, 9, 12, 15, 18, 20];
+      const now = new Date();
+      let nextH = slots.find((h) => h > now.getHours());
+      const target = new Date(now);
+      if (nextH === undefined) {
+        nextH = 0;
+        target.setDate(target.getDate() + 1);
+      }
+      target.setHours(nextH, 0, 0, 0);
+      const diff = Math.max(0, Math.floor((target.getTime() - now.getTime()) / 1000));
+      setCountdown({
+        h: String(Math.floor(diff / 3600)).padStart(2, "0"),
+        m: String(Math.floor((diff % 3600) / 60)).padStart(2, "0"),
+        s: String(diff % 60).padStart(2, "0"),
+        slot: nextH,
+      });
+    };
+    updateClock();
+    const timer = setInterval(updateClock, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        searchRef.current?.focus();
+      } else if (e.key === "Escape") {
+        setActiveVoucher(null);
+        setSavedOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 2200);
+  };
+
+  const toggleSave = (id: string) => {
+    setSavedIds((prev) => {
+      const exists = prev.includes(id);
+      const next = exists ? prev.filter((x) => x !== id) : [...prev, id];
+      localStorage.setItem("radadeal_saved_v2", JSON.stringify(next));
+      showToast(exists ? "Đã bỏ lưu" : "Đã lưu vào danh sách của bạn");
+      return next;
+    });
+  };
+
+  const copyCode = (code: string, key: string) => {
+    navigator.clipboard?.writeText(code).catch(() => {});
+    setCopiedKey(key);
+    showToast(`Đã copy mã ${code}`);
+    setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 1800);
+  };
+
+  const copyAndGo = (code: string | null, url: string) => {
+    if (code) {
+      navigator.clipboard?.writeText(code).catch(() => {});
+      showToast(`Đã copy mã ${code} — Đang mở sàn...`);
+    } else {
+      showToast("Đang mở sàn chính hãng...");
+    }
+    setTimeout(() => window.open(url, "_blank", "noopener,noreferrer"), 260);
+  };
+
+  const q = query.trim().toLowerCase();
+
+  const filteredProducts = useMemo(() => {
+    const list = catalog.products.filter((p) => {
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.domain.toLowerCase().includes(q) ||
+        p.merchant.toLowerCase().includes(q)
+      );
+    });
+    if (sortMode === "discount") {
+      return [...list].sort((a, b) => b.discount_pct - a.discount_pct);
+    }
+    return list;
+  }, [catalog.products, q, sortMode]);
+
+  const enrichedVouchers = useMemo(() => {
+    return catalog.vouchers.map((v) => ({
+      voucher: v,
+      meta: parseVoucher(v),
+      slug: voucherSlug(v),
+      cleanTitle: cleanVoucherTitle(v.title),
+    }));
+  }, [catalog.vouchers]);
+
+  const filteredVouchers = useMemo(() => {
+    const list = enrichedVouchers.filter(({ voucher, meta }) => {
+      if (voucherFilter === "shopee" && voucher.merchant.toLowerCase() !== "shopee") return false;
+      if (voucherFilter === "tikivn" && voucher.merchant.toLowerCase() !== "tikivn") return false;
+      if (voucherFilter === "official" && !meta.isOfficial) return false;
+      if (!q) return true;
+      return (
+        voucher.title.toLowerCase().includes(q) ||
+        voucher.shop_name.toLowerCase().includes(q) ||
+        (voucher.coupon_code || "").toLowerCase().includes(q)
+      );
+    });
+    if (sortMode === "discount") {
+      return [...list].sort((a, b) => b.meta.score - a.meta.score);
+    }
+    if (sortMode === "expiry") {
+      return [...list].sort((a, b) =>
+        (a.voucher.end_time || "9999").localeCompare(b.voucher.end_time || "9999")
+      );
+    }
+    return list;
+  }, [enrichedVouchers, voucherFilter, q, sortMode]);
+
+  const featuredProduct: ProductDeal | undefined = useMemo(() => {
+    if (!catalog.products.length) return undefined;
+    return [...catalog.products].sort(
+      (a, b) => b.price - b.sale_price - (a.price - a.sale_price)
+    )[0];
+  }, [catalog.products]);
+
+  const savedProducts = catalog.products.filter((p) => savedIds.includes(`p:${p.id}`));
+  const savedVouchers = enrichedVouchers.filter(({ voucher }) =>
+    savedIds.includes(`v:${voucher.id}`)
+  );
+
+  const shopeeCount = catalog.vouchers.filter(
+    (v) => v.merchant.toLowerCase() === "shopee"
+  ).length;
+  const tikiCount = catalog.vouchers.filter(
+    (v) => v.merchant.toLowerCase() === "tikivn"
+  ).length;
+  const officialCount = enrichedVouchers.filter((x) => x.meta.isOfficial).length;
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      {/* Top Glass Navbar */}
+      <header className="sticky top-0 z-40 border-b border-zinc-200/80 bg-white/85 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+          <a href={`${BASE_PATH}/`} className="flex items-center gap-2.5 group">
+            <img
+              src={`${BASE_PATH}/assets/avatar.jpg`}
+              alt="Rada Deal"
+              className="h-9 w-9 rounded-xl shadow-xs ring-1 ring-black/5 transition-transform group-hover:scale-105"
+            />
+            <div className="leading-tight">
+              <span className="font-display block text-[17px] font-extrabold tracking-tight text-zinc-950">
+                RADA DEAL
+              </span>
+              <span className="block text-[11px] font-semibold text-zinc-500">
+                radadealvn.com
+              </span>
+            </div>
+          </a>
+
+          {/* Desktop Search */}
+          <div className="relative hidden flex-1 max-w-md md:block">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+            <input
+              ref={searchRef}
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Tìm sản phẩm, shop, mã giảm giá..."
+              className="w-full rounded-xl border border-zinc-200 bg-zinc-50 py-2 pl-10 pr-14 text-sm text-zinc-900 placeholder:text-zinc-400 transition focus:border-zinc-900 focus:bg-white focus:outline-none focus:ring-4 focus:ring-zinc-900/5"
+            />
+            <kbd className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-zinc-200 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-zinc-400">
+              ⌘K
+            </kbd>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSavedOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-sm font-semibold text-zinc-700 transition hover:border-zinc-900 hover:text-zinc-950"
+            >
+              <Bookmark className="h-4 w-4 text-[#FF4D1C]" />
+              <span className="hidden sm:inline">Đã lưu</span>
+              <span className="tabular-nums rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-bold text-zinc-900">
+                {savedIds.length}
+              </span>
+            </button>
+            <a
+              href="https://www.facebook.com/radadealvn/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden rounded-xl bg-zinc-950 px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#FF4D1C] sm:inline-flex"
+            >
+              Theo dõi Fanpage
+            </a>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+        {/* Hero Split */}
+        <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          {/* Left Hero Card */}
+          <div className="flex flex-col justify-between rounded-3xl border border-zinc-200/80 bg-white p-6 shadow-xs sm:p-8 lg:col-span-7">
+            <div>
+              <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200/70">
+                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                Radar đang quét · {catalog.products.length} deal sản phẩm &amp;{" "}
+                {catalog.vouchers.length} mã giảm giá
+              </div>
+
+              <h1 className="font-display mt-4 text-3xl font-extrabold tracking-tight text-zinc-950 sm:text-4xl lg:text-[42px] lg:leading-[1.12]">
+                Săn deal <span className="text-[#FF4D1C]">giá thật</span>,<br />
+                chọn lọc mỗi ngày.
+              </h1>
+
+              <p className="mt-3 max-w-xl text-sm leading-relaxed text-zinc-600 sm:text-[15px]">
+                Tự động lọc sản phẩm giảm giá sâu và mã voucher chính hãng từ Shopee, Tiki.
+                Không sale ảo, không link chuyển hướng đợi quảng cáo.
+              </p>
+
+              {/* Mobile Search */}
+              <div className="relative mt-5 md:hidden">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Tìm sản phẩm, shop, mã giảm giá..."
+                  className="w-full rounded-xl border border-zinc-200 bg-zinc-50 py-2.5 pl-10 pr-4 text-sm text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Flash-sale Schedule Strip */}
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-zinc-950 px-5 py-4 text-white">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FF4D1C]/20 text-[#FF4D1C]">
+                  <Clock className="h-5 w-5" />
+                </div>
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Khung giờ tung mã kế tiếp
+                  </div>
+                  <div className="font-display text-sm font-bold text-white">
+                    Khung {countdown.slot}:00 · Shopee &amp; Tiki
+                  </div>
+                </div>
+              </div>
+              <div className="tabular-nums flex items-center gap-1.5 font-display text-lg font-extrabold">
+                <span className="rounded-lg bg-white/10 px-2.5 py-1">{countdown.h}</span>
+                <span className="text-zinc-500">:</span>
+                <span className="rounded-lg bg-white/10 px-2.5 py-1">{countdown.m}</span>
+                <span className="text-zinc-500">:</span>
+                <span className="rounded-lg bg-[#FF4D1C] px-2.5 py-1 text-white">
+                  {countdown.s}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Featured Real Product Card */}
+          {featuredProduct && (
+            <div className="relative flex flex-col justify-between overflow-hidden rounded-3xl border border-zinc-200/80 bg-white p-6 shadow-xs lg:col-span-5">
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF1EC] px-3 py-1 text-xs font-bold text-[#FF4D1C]">
+                  <Flame className="h-3.5 w-3.5 fill-[#FF4D1C]" />
+                  Deal nổi bật nhất hôm nay
+                </span>
+                <span className="rounded-full bg-zinc-950 px-2.5 py-1 font-display text-xs font-extrabold text-white">
+                  -{featuredProduct.discount_pct}%
+                </span>
+              </div>
+
+              <div className="my-4 flex items-center gap-5">
+                <div className="h-32 w-32 shrink-0 overflow-hidden rounded-2xl border border-zinc-100 bg-zinc-50 p-2">
+                  <img
+                    src={featuredProduct.image}
+                    alt={featuredProduct.name}
+                    className="h-full w-full object-contain"
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-bold uppercase tracking-wide text-blue-600">
+                    Tiki Chính Hãng
+                  </div>
+                  <h2 className="font-display mt-1 line-clamp-2 text-base font-bold leading-snug text-zinc-950">
+                    {featuredProduct.name}
+                  </h2>
+                  <div className="mt-3 flex items-baseline gap-2.5">
+                    <span className="tabular-nums font-display text-2xl font-extrabold text-[#FF4D1C]">
+                      {formatVnd(featuredProduct.sale_price)}
+                    </span>
+                    <span className="tabular-nums text-xs font-medium text-zinc-400 line-through">
+                      {formatVnd(featuredProduct.price)}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-xs font-semibold text-emerald-600">
+                    Tiết kiệm {formatVnd(featuredProduct.price - featuredProduct.sale_price)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                <a
+                  href={featuredProduct.aff_link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#FF4D1C] px-4 py-3 font-display text-sm font-bold text-white transition hover:bg-[#E53E10]"
+                >
+                  <span>Săn deal này ngay</span>
+                  <ArrowRight className="h-4 w-4" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => toggleSave(`p:${featuredProduct.id}`)}
+                  className={`flex h-11 w-11 items-center justify-center rounded-xl border transition ${
+                    savedIds.includes(`p:${featuredProduct.id}`)
+                      ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
+                      : "border-zinc-200 bg-white text-zinc-500 hover:border-zinc-900 hover:text-zinc-950"
+                  }`}
+                  aria-label="Lưu deal nổi bật"
+                >
+                  <Bookmark
+                    className={`h-4 w-4 ${
+                      savedIds.includes(`p:${featuredProduct.id}`) ? "fill-[#FF4D1C]" : ""
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Global Section Switcher + Sort */}
+        <section className="mt-8 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-4">
+          <div className="flex items-center gap-1.5 rounded-2xl bg-zinc-100 p-1">
+            {[
+              { id: "all", label: "Tất cả", count: filteredProducts.length + filteredVouchers.length },
+              { id: "products", label: "Deal Sản Phẩm", count: filteredProducts.length },
+              { id: "vouchers", label: "Kho Mã Giảm Giá", count: filteredVouchers.length },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setSection(t.id as SectionTab)}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-bold transition ${
+                  section === t.id
+                    ? "bg-white text-zinc-950 shadow-xs"
+                    : "text-zinc-500 hover:text-zinc-900"
+                }`}
+              >
+                <span>{t.label}</span>
+                <span className="tabular-nums rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-bold text-zinc-600">
+                  {t.count}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <SlidersHorizontal className="h-4 w-4 text-zinc-400" />
+            <select
+              value={sortMode}
+              onChange={(e) => setSortMode(e.target.value as SortMode)}
+              className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm font-semibold text-zinc-800 focus:border-zinc-900 focus:outline-none"
+              aria-label="Sắp xếp"
+            >
+              <option value="featured">Đề xuất hôm nay</option>
+              <option value="discount">Giảm sâu nhất</option>
+              <option value="expiry">Sắp hết hạn</option>
+            </select>
+          </div>
+        </section>
+
+        {/* SECTION 1: REAL DISCOUNTED PRODUCTS */}
+        {(section === "all" || section === "products") && filteredProducts.length > 0 && (
+          <section className="mt-8">
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Tag className="h-5 w-5 text-[#FF4D1C]" />
+                <h2 className="font-display text-xl font-extrabold tracking-tight text-zinc-950">
+                  Sản phẩm đang giảm giá thật
+                </h2>
+              </div>
+              <span className="text-xs font-semibold text-zinc-500">
+                {filteredProducts.length} sản phẩm chính hãng
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+              {filteredProducts.map((p) => {
+                const saved = savedIds.includes(`p:${p.id}`);
+                const savedAmount = p.price - p.sale_price;
+                return (
+                  <article
+                    key={p.id}
+                    className="group flex flex-col overflow-hidden rounded-2xl border border-zinc-200/80 bg-white transition duration-200 hover:-translate-y-1 hover:border-zinc-300 hover:shadow-lg"
+                  >
+                    <div className="relative aspect-square overflow-hidden bg-white p-4">
+                      <img
+                        src={p.image}
+                        alt={p.name}
+                        loading="lazy"
+                        className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
+                      />
+                      <span className="absolute left-3 top-3 rounded-lg bg-[#FF4D1C] px-2 py-1 font-display text-xs font-extrabold text-white shadow-xs">
+                        -{p.discount_pct}%
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => toggleSave(`p:${p.id}`)}
+                        aria-label="Lưu sản phẩm"
+                        className={`absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full border transition ${
+                          saved
+                            ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
+                            : "border-zinc-200 bg-white/90 text-zinc-400 hover:text-zinc-900"
+                        }`}
+                      >
+                        <Bookmark className={`h-3.5 w-3.5 ${saved ? "fill-[#FF4D1C]" : ""}`} />
+                      </button>
+                    </div>
+
+                    <div className="flex flex-1 flex-col border-t border-zinc-100 p-4">
+                      <span className="text-[11px] font-bold uppercase tracking-wide text-blue-600">
+                        Tiki Trading
+                      </span>
+                      <h3 className="mt-1 line-clamp-2 flex-1 text-sm font-semibold leading-snug text-zinc-900">
+                        {p.name}
+                      </h3>
+
+                      <div className="mt-3">
+                        <div className="flex items-baseline gap-2">
+                          <span className="tabular-nums font-display text-lg font-extrabold text-[#FF4D1C]">
+                            {formatVnd(p.sale_price)}
+                          </span>
+                          <span className="tabular-nums text-xs text-zinc-400 line-through">
+                            {formatVnd(p.price)}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-[11.5px] font-semibold text-emerald-600">
+                          Giảm {formatVnd(savedAmount)}
+                        </div>
+                      </div>
+
+                      <a
+                        href={p.aff_link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-3 flex items-center justify-center gap-1.5 rounded-xl bg-zinc-950 py-2.5 font-display text-xs font-bold text-white transition hover:bg-[#FF4D1C]"
+                      >
+                        <span>Săn ngay</span>
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* SECTION 2: VOUCHERS & COUPONS */}
+        {(section === "all" || section === "vouchers") && (
+          <section className="mt-12">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Ticket className="h-5 w-5 text-[#FF4D1C]" />
+                <h2 className="font-display text-xl font-extrabold tracking-tight text-zinc-950">
+                  Kho mã giảm giá Shopee &amp; Tiki
+                </h2>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: "all", label: "Tất cả", count: catalog.vouchers.length },
+                  { id: "shopee", label: "Shopee", count: shopeeCount },
+                  { id: "tikivn", label: "Tiki", count: tikiCount },
+                  { id: "official", label: "Official Store", count: officialCount },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setVoucherFilter(f.id as VoucherFilter)}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                      voucherFilter === f.id
+                        ? "bg-zinc-950 text-white"
+                        : "border border-zinc-200 bg-white text-zinc-600 hover:border-zinc-900 hover:text-zinc-950"
+                    }`}
+                  >
+                    {f.label} <span className="opacity-65">({f.count})</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredVouchers.length === 0 ? (
+              <div className="rounded-2xl border border-zinc-200 bg-white px-6 py-12 text-center">
+                <p className="font-display text-base font-bold text-zinc-900">
+                  Không tìm thấy mã phù hợp
+                </p>
+                <p className="mt-1 text-sm text-zinc-500">
+                  Thử xóa từ khóa tìm kiếm hoặc chọn lại tab Tất cả.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery("");
+                    setVoucherFilter("all");
+                  }}
+                  className="mt-4 rounded-full bg-zinc-950 px-5 py-2 text-xs font-bold text-white"
+                >
+                  Đặt lại bộ lọc
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {filteredVouchers.map(({ voucher, meta, slug, cleanTitle }) => {
+                  const isTiki = voucher.merchant.toLowerCase() === "tikivn";
+                  const saved = savedIds.includes(`v:${voucher.id}`);
+                  const isCopied = copiedKey === voucher.id;
+
+                  return (
+                    <article
+                      key={voucher.id}
+                      onClick={() => setActiveVoucher(voucher)}
+                      className="group flex cursor-pointer overflow-hidden rounded-2xl border border-zinc-200/80 bg-white transition duration-200 hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-md"
+                    >
+                      {/* Left Ticket Stub */}
+                      <div
+                        className={`relative flex w-28 shrink-0 flex-col items-center justify-center gap-1.5 border-r-2 border-dashed border-white/40 px-2.5 py-4 text-center text-white sm:w-32 ${
+                          isTiki
+                            ? "bg-gradient-to-br from-[#0B74E5] to-[#2596FF]"
+                            : "bg-gradient-to-br from-[#EE4D2D] to-[#FF6A33]"
+                        }`}
+                      >
+                        {voucher.image ? (
+                          <img
+                            src={voucher.image}
+                            alt={voucher.shop_name}
+                            loading="lazy"
+                            className="h-11 w-11 rounded-xl border-2 border-white/60 bg-white object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/20 text-xs font-extrabold">
+                            {isTiki ? "TIKI" : "SHOPEE"}
+                          </div>
+                        )}
+                        <div className="tabular-nums font-display text-lg font-extrabold leading-none">
+                          {meta.badge}
+                        </div>
+                        <div className="text-[10px] font-bold uppercase tracking-wider opacity-85">
+                          {isTiki ? "Tiki" : "Shopee"}
+                        </div>
+                      </div>
+
+                      {/* Right Content */}
+                      <div className="flex min-w-0 flex-1 flex-col p-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            {meta.isOfficial && (
+                              <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-zinc-950 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                                <ShieldCheck className="h-3 w-3 text-emerald-400" />
+                                Official
+                              </span>
+                            )}
+                            <span className="truncate text-xs font-bold text-zinc-500">
+                              {voucher.shop_name}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleSave(`v:${voucher.id}`);
+                            }}
+                            aria-label="Lưu mã"
+                            className={`shrink-0 rounded-lg p-1.5 transition ${
+                              saved
+                                ? "bg-[#FFF1EC] text-[#FF4D1C]"
+                                : "text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900"
+                            }`}
+                          >
+                            <Bookmark
+                              className={`h-4 w-4 ${saved ? "fill-[#FF4D1C]" : ""}`}
+                            />
+                          </button>
+                        </div>
+
+                        <h3 className="mt-1 line-clamp-2 text-sm font-bold leading-snug text-zinc-900 group-hover:text-[#FF4D1C]">
+                          {cleanTitle}
+                        </h3>
+
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] font-medium text-zinc-500">
+                          {meta.maxCap && <span>{meta.maxCap}</span>}
+                          {meta.minOrder && <span>· {meta.minOrder}</span>}
+                          <span>· HSD {shortDate(voucher.end_time)}</span>
+                        </div>
+
+                        <div className="mt-auto flex items-center gap-2 pt-3">
+                          {voucher.coupon_code ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                copyCode(voucher.coupon_code!, voucher.id);
+                              }}
+                              className={`flex min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border border-dashed px-3 py-2 text-xs font-bold transition ${
+                                isCopied
+                                  ? "border-emerald-500 bg-emerald-50 text-emerald-700"
+                                  : "border-zinc-300 bg-zinc-50 text-zinc-900 hover:border-[#FF4D1C] hover:bg-[#FFF1EC]"
+                              }`}
+                            >
+                              <code className="truncate font-display text-[13px] font-extrabold">
+                                {voucher.coupon_code}
+                              </code>
+                              <span className="inline-flex shrink-0 items-center gap-1 text-[11px]">
+                                {isCopied ? (
+                                  <>
+                                    <Check className="h-3.5 w-3.5" /> Đã copy
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="h-3.5 w-3.5" /> Copy
+                                  </>
+                                )}
+                              </span>
+                            </button>
+                          ) : (
+                            <span className="flex-1 text-xs font-semibold text-zinc-400">
+                              Tự áp khi mở sàn
+                            </span>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              copyAndGo(voucher.coupon_code, voucher.aff_link);
+                            }}
+                            className="shrink-0 rounded-xl bg-zinc-950 px-3.5 py-2 font-display text-xs font-bold text-white transition hover:bg-[#FF4D1C]"
+                          >
+                            Dùng ngay
+                          </button>
+
+                          <a
+                            href={`${BASE_PATH}/d/${slug}/`}
+                            onClick={(e) => e.stopPropagation()}
+                            title="Mở trang riêng"
+                            className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200 text-zinc-500 transition hover:border-zinc-900 hover:text-zinc-950 sm:inline-flex"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+      </main>
+
+      {/* Footer */}
+      <footer className="mt-16 border-t border-zinc-200 bg-white py-8">
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 text-xs text-zinc-500 sm:flex-row sm:px-6">
+          <div className="flex items-center gap-2">
+            <img src={`${BASE_PATH}/assets/avatar.jpg`} alt="Rada Deal" className="h-6 w-6 rounded-md" />
+            <span className="font-display font-bold text-zinc-900">Rada Deal</span>
+            <span>· radadealvn.com — Săn deal giảm thật mỗi ngày.</span>
+          </div>
+          <div className="flex items-center gap-4 font-semibold">
+            <a
+              href="https://www.facebook.com/radadealvn/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-zinc-950"
+            >
+              Facebook
+            </a>
+            <a
+              href="https://www.instagram.com/radadealvn/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-zinc-950"
+            >
+              Instagram
+            </a>
+          </div>
+        </div>
+      </footer>
+
+      {/* Quick-View Voucher Slide-over Drawer */}
+      {activeVoucher && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div
+            className="fixed inset-0 bg-zinc-950/45 backdrop-blur-xs"
+            onClick={() => setActiveVoucher(null)}
+          />
+          <aside className="relative z-10 flex h-full w-full max-w-md flex-col bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
+              <span className="font-display text-sm font-extrabold text-zinc-950">
+                Chi tiết mã giảm giá
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveVoucher(null)}
+                className="rounded-lg border border-zinc-200 p-1.5 text-zinc-500 hover:text-zinc-950"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {(() => {
+              const meta = parseVoucher(activeVoucher);
+              const slug = voucherSlug(activeVoucher);
+              const cleanTitle = cleanVoucherTitle(activeVoucher.title);
+              return (
+                <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-5">
+                  <div className="flex items-center gap-4 rounded-2xl bg-zinc-950 p-5 text-white">
+                    {activeVoucher.image && (
+                      <img
+                        src={activeVoucher.image}
+                        alt={activeVoucher.shop_name}
+                        className="h-14 w-14 rounded-xl bg-white object-cover"
+                      />
+                    )}
+                    <div>
+                      <div className="font-display text-3xl font-extrabold text-[#FF4D1C]">
+                        {meta.badge}
+                      </div>
+                      <div className="text-sm font-semibold text-zinc-300">
+                        {activeVoucher.shop_name}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <h3 className="font-display text-lg font-bold leading-snug text-zinc-950">
+                      {cleanTitle}
+                    </h3>
+                    <div className="mt-2 flex flex-wrap gap-2 text-xs font-semibold text-zinc-600">
+                      {meta.maxCap && (
+                        <span className="rounded-lg bg-zinc-100 px-2.5 py-1">{meta.maxCap}</span>
+                      )}
+                      {meta.minOrder && (
+                        <span className="rounded-lg bg-zinc-100 px-2.5 py-1">
+                          {meta.minOrder}
+                        </span>
+                      )}
+                      <span className="rounded-lg bg-zinc-100 px-2.5 py-1">
+                        HSD: {shortDate(activeVoucher.end_time)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {activeVoucher.coupon_code && (
+                    <div className="flex items-center justify-between rounded-2xl border-2 border-dashed border-[#FF4D1C] bg-[#FFF8F5] px-4 py-3">
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                          Mã giảm giá
+                        </span>
+                        <code className="font-display text-xl font-extrabold text-[#FF4D1C]">
+                          {activeVoucher.coupon_code}
+                        </code>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => copyCode(activeVoucher.coupon_code!, activeVoucher.id)}
+                        className="rounded-xl bg-zinc-950 px-4 py-2 text-xs font-bold text-white"
+                      >
+                        Copy mã
+                      </button>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyAndGo(activeVoucher.coupon_code, activeVoucher.aff_link)
+                    }
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#FF4D1C] py-3.5 font-display text-sm font-bold text-white transition hover:bg-[#E53E10]"
+                  >
+                    <Sparkles className="h-4 w-4" />
+                    <span>
+                      {activeVoucher.coupon_code
+                        ? "Copy mã & Mở sàn ngay"
+                        : "Mở sàn & Dùng ưu đãi"}
+                    </span>
+                  </button>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <a
+                      href={`${BASE_PATH}/d/${slug}/`}
+                      className="rounded-xl border border-zinc-200 py-2.5 text-center text-xs font-bold text-zinc-700 hover:border-zinc-900"
+                    >
+                      Mở trang riêng
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const url = `${catalog.base_url.replace(/\/$/, "")}/d/${slug}/`;
+                        navigator.clipboard?.writeText(url).catch(() => {});
+                        showToast("Đã copy link radardealvn.com!");
+                      }}
+                      className="rounded-xl border border-zinc-200 py-2.5 text-xs font-bold text-zinc-700 hover:border-zinc-900"
+                    >
+                      Copy link chia sẻ
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+          </aside>
+        </div>
+      )}
+
+      {/* Saved Deals Slide-over Drawer */}
+      {savedOpen && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div
+            className="fixed inset-0 bg-zinc-950/45 backdrop-blur-xs"
+            onClick={() => setSavedOpen(false)}
+          />
+          <aside className="relative z-10 flex h-full w-full max-w-md flex-col bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
+              <span className="font-display text-sm font-extrabold text-zinc-950">
+                Deal đã lưu ({savedIds.length})
+              </span>
+              <button
+                type="button"
+                onClick={() => setSavedOpen(false)}
+                className="rounded-lg border border-zinc-200 p-1.5 text-zinc-500 hover:text-zinc-950"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 space-y-3 overflow-y-auto p-5">
+              {savedProducts.length === 0 && savedVouchers.length === 0 ? (
+                <div className="py-12 text-center text-sm text-zinc-500">
+                  Chưa có deal nào được lưu. Bấm biểu tượng Bookmark trên bất kỳ deal nào để ghim
+                  dùng sau!
+                </div>
+              ) : (
+                <>
+                  {savedProducts.map((p) => (
+                    <div
+                      key={p.id}
+                      className="flex items-center gap-3 rounded-xl border border-zinc-200 p-3"
+                    >
+                      <img
+                        src={p.image}
+                        alt={p.name}
+                        className="h-12 w-12 rounded-lg bg-zinc-50 object-contain p-1"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-xs font-bold text-zinc-900">{p.name}</div>
+                        <div className="font-display text-sm font-extrabold text-[#FF4D1C]">
+                          {formatVnd(p.sale_price)}
+                        </div>
+                      </div>
+                      <a
+                        href={p.aff_link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-lg bg-zinc-950 px-3 py-1.5 text-xs font-bold text-white"
+                      >
+                        Mở
+                      </a>
+                    </div>
+                  ))}
+                  {savedVouchers.map(({ voucher, meta }) => (
+                    <div
+                      key={voucher.id}
+                      className="flex items-center gap-3 rounded-xl border border-zinc-200 p-3"
+                    >
+                      <span className="rounded-lg bg-[#FFF1EC] px-2.5 py-1.5 font-display text-xs font-extrabold text-[#FF4D1C]">
+                        {meta.badge}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-xs font-bold text-zinc-900">
+                          {voucher.shop_name}
+                        </div>
+                        <div className="truncate text-xs text-zinc-500">
+                          {voucher.coupon_code || "Ưu đãi tự áp"}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => copyAndGo(voucher.coupon_code, voucher.aff_link)}
+                        className="rounded-lg bg-[#FF4D1C] px-3 py-1.5 text-xs font-bold text-white"
+                      >
+                        Dùng
+                      </button>
+                    </div>
+                  ))}
+                </>
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Toast */}
+      {toast && (
+        <div
+          role="status"
+          className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-zinc-950 px-5 py-2.5 text-xs font-bold text-white shadow-xl"
+        >
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}

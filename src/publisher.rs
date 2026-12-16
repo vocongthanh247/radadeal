@@ -1,0 +1,173 @@
+use anyhow::{Context, Result, bail};
+use serde_json::{Value, json};
+
+use crate::accesstrade::CouponDeal;
+
+const FB_GRAPH_API: &str = "https://graph.facebook.com/v21.0";
+
+/// Format a full post (with link) for Telegram or preview.
+pub fn format_post(deal: &CouponDeal) -> String {
+    let mut lines = vec![format!(
+        "🔥 [{}] {}",
+        deal.merchant.to_uppercase(),
+        deal.title
+    )];
+
+    if let Some(code) = &deal.coupon_code {
+        lines.push(format!("🎟 Mã giảm giá: {code}"));
+    }
+
+    if let Some(end) = &deal.end_time {
+        lines.push(format!("⏳ Hết hạn: {end}"));
+    }
+
+    if !deal.aff_link.is_empty() {
+        lines.push(format!("👉 Mua ngay: {}", deal.aff_link));
+    }
+
+    lines.join("\n")
+}
+
+/// Format Facebook main post caption WITHOUT external link (avoids reach penalty).
+pub fn format_fb_caption(deal: &CouponDeal) -> String {
+    let mut lines = vec![
+        format!("📡 RADA DEAL BẮT ĐƯỢC MÃ NGON [{}]", deal.merchant.to_uppercase()),
+        String::new(),
+        format!("🔥 {}", deal.title),
+    ];
+
+    if let Some(code) = &deal.coupon_code {
+        lines.push(format!("🎟 Nhập mã: {code}"));
+    }
+
+    if let Some(end) = &deal.end_time {
+        lines.push(format!("⏳ Hạn dùng đến: {end}"));
+    }
+
+    lines.push(String::new());
+    lines.push("👇 Link áp mã & danh sách sản phẩm chính hãng mình để ngay dưới BÌNH LUẬN ĐẦU TIÊN nhé!".to_string());
+    lines.push("#RadaDeal #SanSale #MaGiamGia #Shopee".to_string());
+
+    lines.join("\n")
+}
+
+/// Format Facebook first comment containing the shortened affiliate link.
+pub fn format_fb_comment(deal: &CouponDeal) -> String {
+    let link = deal.short_link.as_deref().unwrap_or(&deal.aff_link);
+    let mut lines = vec![format!("👉 Link săn deal chính hãng: {link}")];
+    if let Some(code) = &deal.coupon_code {
+        lines.push(format!("🎟 Mã giảm giá (copy nhanh): {code}"));
+    }
+    lines.join("\n")
+}
+
+/// Publish to a Facebook Page: photo (or text) post + affiliate link in the first comment.
+/// Returns the created Facebook Post ID.
+pub async fn publish_facebook_page(
+    page_id: &str,
+    page_access_token: &str,
+    deal: &CouponDeal,
+) -> Result<String> {
+    let client = reqwest::Client::new();
+    let caption = format_fb_caption(deal);
+
+    // 1. Create the main post (with image if available, else text feed post)
+    let post_id = if let Some(image_url) = &deal.image {
+        let url = format!("{FB_GRAPH_API}/{page_id}/photos");
+        let resp = client
+            .post(&url)
+            .json(&json!({
+                "url": image_url,
+                "caption": caption,
+                "published": true,
+                "access_token": page_access_token,
+            }))
+            .send()
+            .await
+            .context("Failed to call Facebook /photos API")?;
+
+        let status = resp.status();
+        let body = resp.text().await.unwrap_or_default();
+        if !status.is_success() {
+            bail!("Facebook /photos error ({status}): {body}");
+        }
+
+        let parsed: Value = serde_json::from_str(&body)?;
+        // /photos returns both `id` (photo id) and `post_id` (page_post id)
+        parsed
+            .get("post_id")
+            .or_else(|| parsed.get("id"))
+            .and_then(|v| v.as_str())
+            .context("Missing post_id in Facebook /photos response")?
+            .to_string()
+    } else {
+        let url = format!("{FB_GRAPH_API}/{page_id}/feed");
+        let resp = client
+            .post(&url)
+            .json(&json!({
+                "message": caption,
+                "access_token": page_access_token,
+            }))
+            .send()
+            .await
+            .context("Failed to call Facebook /feed API")?;
+
+        let status = resp.status();
+        let body = resp.text().await.unwrap_or_default();
+        if !status.is_success() {
+            bail!("Facebook /feed error ({status}): {body}");
+        }
+
+        let parsed: Value = serde_json::from_str(&body)?;
+        parsed
+            .get("id")
+            .and_then(|v| v.as_str())
+            .context("Missing id in Facebook /feed response")?
+            .to_string()
+    };
+
+    // 2. Drop the affiliate link in the first comment to avoid reach penalty
+    let comment_url = format!("{FB_GRAPH_API}/{post_id}/comments");
+    let comment_text = format_fb_comment(deal);
+    let comment_resp = client
+        .post(&comment_url)
+        .json(&json!({
+            "message": comment_text,
+            "access_token": page_access_token,
+        }))
+        .send()
+        .await
+        .context("Failed to call Facebook /comments API")?;
+
+    if !comment_resp.status().is_success() {
+        let status = comment_resp.status();
+        let body = comment_resp.text().await.unwrap_or_default();
+        bail!("Post created ({post_id}), but failed to post first comment ({status}): {body}");
+    }
+
+    Ok(post_id)
+}
+
+/// Send a formatted message to a Telegram channel/group if credentials are configured.
+pub async fn send_telegram(bot_token: &str, chat_id: &str, text: &str) -> Result<()> {
+    let url = format!("https://api.telegram.org/bot{bot_token}/sendMessage");
+    let client = reqwest::Client::new();
+    let resp = client
+        .post(&url)
+        .json(&json!({
+            "chat_id": chat_id,
+            "text": text,
+            "disable_web_page_preview": false
+        }))
+        .send()
+        .await
+        .context("Failed to call Telegram API")?;
+
+    if !resp.status().is_success() {
+        let status = resp.status();
+        let body = resp.text().await.unwrap_or_default();
+        bail!("Telegram API error ({status}): {body}");
+    }
+
+    Ok(())
+}
