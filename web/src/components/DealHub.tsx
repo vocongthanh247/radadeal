@@ -213,7 +213,7 @@ export default function DealHub({ catalog }: Props) {
                 RADA DEAL
               </span>
               <span className="block text-[11px] font-semibold text-zinc-500">
-                radadealvn.com
+                Săn deal giá thật
               </span>
             </div>
           </a>
@@ -730,7 +730,7 @@ export default function DealHub({ catalog }: Props) {
           <div className="flex items-center gap-2">
             <img src={`${BASE_PATH}/assets/avatar.jpg`} alt="Rada Deal" className="h-6 w-6 rounded-md" />
             <span className="font-display font-bold text-zinc-900">Rada Deal</span>
-            <span>· radadealvn.com — Săn deal giảm thật mỗi ngày.</span>
+            <span>· Săn deal giảm thật mỗi ngày — Không sale ảo.</span>
           </div>
           <div className="flex items-center gap-4 font-semibold">
             <a

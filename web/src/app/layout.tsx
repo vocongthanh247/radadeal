@@ -15,7 +15,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Rada Deal — Săn Deal Giá Thật & Mã Giảm Giá Hôm Nay | radadealvn.com",
+  title: "Rada Deal — Săn Deal Giá Thật & Mã Giảm Giá Hôm Nay",
   description:
     "Tổng hợp sản phẩm giảm giá sâu và mã giảm giá Shopee, Tiki chọn lọc tự động 24/7 — Không sale ảo, copy mã 1 chạm.",
   icons: {
@@ -24,7 +24,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Rada Deal — Săn Deal Giá Thật Mỗi Ngày",
     description:
-      "Sản phẩm giảm sâu & kho mã giảm giá Shopee, Tiki cập nhật tự động tại radardealvn.com",
+      "Sản phẩm giảm sâu & kho mã giảm giá Shopee, Tiki cập nhật tự động 24/7.",
     images: ["/assets/cover.jpg"],
   },
 };
