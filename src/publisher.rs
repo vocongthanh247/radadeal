@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 use crate::accesstrade::CouponDeal;
 
 const FB_GRAPH_API: &str = "https://graph.facebook.com/v21.0";
+const THREADS_GRAPH_API: &str = "https://graph.threads.net/v1.0";
 
 /// Format a full post (with link) for Telegram or preview.
 pub fn format_post(deal: &CouponDeal) -> String {
@@ -240,6 +241,88 @@ pub async fn publish_instagram(
         .to_string();
 
     Ok(media_id)
+}
+
+/// Format a concise, natural Threads post (max 500 chars) with branded radadeal.pages.dev link.
+pub fn format_threads_post(deal: &CouponDeal) -> String {
+    let link = deal.short_link.as_deref().unwrap_or("https://radadeal.pages.dev");
+    let mut lines = vec![format!("📡 {} — {}", deal.shop_name, deal.title)];
+    if let Some(code) = &deal.coupon_code {
+        lines.push(format!("🎟 Mã: {code}"));
+    }
+    lines.push(format!("👉 Copy mã 1 chạm: {link}"));
+    lines.join("\n")
+}
+
+/// Publish a post (with optional image) to Threads via the official Threads Graph API.
+pub async fn publish_threads(
+    threads_user_id: &str,
+    access_token: &str,
+    deal: &CouponDeal,
+) -> Result<String> {
+    let client = reqwest::Client::new();
+    let text = format_threads_post(deal);
+
+    let mut payload = json!({
+        "text": text,
+        "access_token": access_token,
+    });
+    if let Some(img) = &deal.image {
+        payload["media_type"] = json!("IMAGE");
+        payload["image_url"] = json!(img);
+    } else {
+        payload["media_type"] = json!("TEXT");
+    }
+
+    // Step 1: Create Threads container
+    let create_url = format!("{THREADS_GRAPH_API}/{threads_user_id}/threads");
+    let create_resp = client
+        .post(&create_url)
+        .json(&payload)
+        .send()
+        .await
+        .context("Failed to call Threads /threads API")?;
+
+    let create_status = create_resp.status();
+    let create_body = create_resp.text().await.unwrap_or_default();
+    if !create_status.is_success() {
+        bail!("Threads /threads error ({create_status}): {create_body}");
+    }
+
+    let parsed: Value = serde_json::from_str(&create_body)?;
+    let creation_id = parsed
+        .get("id")
+        .and_then(|v| v.as_str())
+        .context("Missing creation_id in Threads response")?;
+
+    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+
+    // Step 2: Publish container
+    let pub_url = format!("{THREADS_GRAPH_API}/{threads_user_id}/threads_publish");
+    let pub_resp = client
+        .post(&pub_url)
+        .json(&json!({
+            "creation_id": creation_id,
+            "access_token": access_token,
+        }))
+        .send()
+        .await
+        .context("Failed to call Threads /threads_publish API")?;
+
+    let pub_status = pub_resp.status();
+    let pub_body = pub_resp.text().await.unwrap_or_default();
+    if !pub_status.is_success() {
+        bail!("Threads /threads_publish error ({pub_status}): {pub_body}");
+    }
+
+    let pub_parsed: Value = serde_json::from_str(&pub_body)?;
+    let post_id = pub_parsed
+        .get("id")
+        .and_then(|v| v.as_str())
+        .context("Missing id in Threads publish response")?
+        .to_string();
+
+    Ok(post_id)
 }
 
 /// Send a formatted message to a Telegram channel/group if credentials are configured.

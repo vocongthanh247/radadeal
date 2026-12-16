@@ -22,6 +22,7 @@ struct Cli {
 enum PublishTarget {
     Facebook,
     Instagram,
+    Threads,
     Telegram,
 }
 
@@ -158,6 +159,18 @@ async fn main() -> Result<()> {
                             let media_id =
                                 publisher::publish_instagram(&ig_id, &page_token, deal).await?;
                             println!("\n✅ Published to Instagram! Media ID: {media_id}");
+                        }
+                        PublishTarget::Threads => {
+                            let threads_id = std::env::var("THREADS_USER_ID")
+                                .context("Missing THREADS_USER_ID in .env")?;
+                            let threads_token = std::env::var("THREADS_ACCESS_TOKEN")
+                                .context("Missing THREADS_ACCESS_TOKEN in .env")?;
+
+                            println!("{}", publisher::format_threads_post(deal));
+                            let post_id =
+                                publisher::publish_threads(&threads_id, &threads_token, deal)
+                                    .await?;
+                            println!("\n✅ Published to Threads! Post ID: {post_id}");
                         }
                         PublishTarget::Telegram => {
                             let token = std::env::var("TELEGRAM_BOT_TOKEN")
