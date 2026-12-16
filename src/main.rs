@@ -23,6 +23,7 @@ enum PublishTarget {
     Facebook,
     Instagram,
     Threads,
+    Tiktok,
     Telegram,
 }
 
@@ -171,6 +172,15 @@ async fn main() -> Result<()> {
                                 publisher::publish_threads(&threads_id, &threads_token, deal)
                                     .await?;
                             println!("\n✅ Published to Threads! Post ID: {post_id}");
+                        }
+                        PublishTarget::Tiktok => {
+                            let tk_token = std::env::var("TIKTOK_ACCESS_TOKEN")
+                                .context("Missing TIKTOK_ACCESS_TOKEN in .env")?;
+
+                            println!("{}", publisher::format_tiktok_caption(deal));
+                            let publish_id =
+                                publisher::publish_tiktok_draft(&tk_token, deal).await?;
+                            println!("\n✅ Pushed to TikTok Inbox/Drafts! Publish ID: {publish_id}");
                         }
                         PublishTarget::Telegram => {
                             let token = std::env::var("TELEGRAM_BOT_TOKEN")

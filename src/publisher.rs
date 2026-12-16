@@ -5,6 +5,7 @@ use crate::accesstrade::CouponDeal;
 
 const FB_GRAPH_API: &str = "https://graph.facebook.com/v21.0";
 const THREADS_GRAPH_API: &str = "https://graph.threads.net/v1.0";
+const TIKTOK_API: &str = "https://open.tiktokapis.com/v2";
 
 /// Format a full post (with link) for Telegram or preview.
 pub fn format_post(deal: &CouponDeal) -> String {
@@ -323,6 +324,72 @@ pub async fn publish_threads(
         .to_string();
 
     Ok(post_id)
+}
+
+/// Format a TikTok Photo Draft title/caption.
+pub fn format_tiktok_caption(deal: &CouponDeal) -> String {
+    let mut parts = vec![format!("{} — {}", deal.shop_name, deal.title)];
+    if let Some(code) = &deal.coupon_code {
+        parts.push(format!("Mã: {code}"));
+    }
+    parts.push("Link gom sẵn ở Bio (radadeal.pages.dev) #RadaDeal #SanSale #Shopee".to_string());
+    parts.join(" | ")
+}
+
+/// Push a photo deal to TikTok Inbox/Drafts (`MEDIA_UPLOAD`) via Content Posting API v2.
+/// Requires `TIKTOK_ACCESS_TOKEN` with `video.upload` scope.
+pub async fn publish_tiktok_draft(access_token: &str, deal: &CouponDeal) -> Result<String> {
+    let image_url = deal
+        .image
+        .as_deref()
+        .context("TikTok Photo Draft requires a public image URL; this deal has no image")?;
+
+    let client = reqwest::Client::new();
+    let url = format!("{TIKTOK_API}/post/publish/content/init/");
+    let title = format_tiktok_caption(deal);
+
+    let resp = client
+        .post(&url)
+        .bearer_auth(access_token.trim())
+        .json(&json!({
+            "post_info": {
+                "title": title,
+                "description": title
+            },
+            "source_info": {
+                "source": "PULL_FROM_URL",
+                "photo_cover_index": 0,
+                "photo_images": [image_url]
+            },
+            "post_mode": "MEDIA_UPLOAD",
+            "media_type": "PHOTO"
+        }))
+        .send()
+        .await
+        .context("Failed to call TikTok Content Posting API")?;
+
+    let status = resp.status();
+    let body = resp.text().await.unwrap_or_default();
+    if !status.is_success() {
+        bail!("TikTok API error ({status}): {body}");
+    }
+
+    let parsed: Value = serde_json::from_str(&body)?;
+    if let Some(err_code) = parsed
+        .pointer("/error/code")
+        .and_then(|v| v.as_str())
+        .filter(|c| *c != "ok")
+    {
+        bail!("TikTok API returned error ({err_code}): {body}");
+    }
+
+    let publish_id = parsed
+        .pointer("/data/publish_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("draft_uploaded")
+        .to_string();
+
+    Ok(publish_id)
 }
 
 /// Send a formatted message to a Telegram channel/group if credentials are configured.
