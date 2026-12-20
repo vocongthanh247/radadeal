@@ -14,16 +14,17 @@ export const onRequestPost = async (context: {
   request: Request;
   env: Env;
 }): Promise<Response> => {
-  const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHAT_ID: chatId } = context.env;
+  const token = context.env.TELEGRAM_BOT_TOKEN?.trim();
+  const chatId = context.env.TELEGRAM_CHAT_ID?.trim();
   if (!token || !chatId) {
-    return new Response(null, { status: 204 });
+    return new Response(null, { status: 204, headers: { "X-Track": "missing-env" } });
   }
 
   let payload: TrackPayload = {};
   try {
     payload = (await context.request.json()) as TrackPayload;
   } catch {
-    return new Response(null, { status: 204 });
+    return new Response(null, { status: 204, headers: { "X-Track": "bad-json" } });
   }
 
   const label = (payload.label || "Deal").slice(0, 120);
@@ -38,8 +39,9 @@ export const onRequestPost = async (context: {
     `• Trang: ${page}${country ? ` (${country})` : ""}`,
   ];
 
+  let tgStatus = "err";
   try {
-    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    const resp = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -48,9 +50,10 @@ export const onRequestPost = async (context: {
         disable_web_page_preview: true,
       }),
     });
+    tgStatus = resp.ok ? "sent" : `tg-${resp.status}`;
   } catch {
-    // Never break user click tracking
+    tgStatus = "fetch-err";
   }
 
-  return new Response(null, { status: 204 });
+  return new Response(null, { status: 204, headers: { "X-Track": tgStatus } });
 };
