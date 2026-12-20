@@ -1,6 +1,7 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::{Context, Result, bail};
+use base64::Engine as _;
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -103,6 +104,31 @@ fn is_good_deal(title: &str) -> bool {
     false
 }
 
+/// Upgrade legacy ACCESSTRADE `go.isclix.com/deep_link/<pub_id>?url=...` links
+/// to the modern `fast.accesstrade.com.vn/deep_link/v6/<pub_id>/<campaign_id>?sub4=radadeal&url_enc=<b64>`
+/// format so redirects succeed with HTTP 200 instead of v2 500/404.
+pub fn upgrade_to_v6_deeplink(raw_aff_link: &str, origin_url: &str, campaign_id: &str) -> String {
+    let pub_id = raw_aff_link
+        .split("/deep_link/")
+        .nth(1)
+        .and_then(|rest| rest.split(['/', '?']).next())
+        .filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()));
+
+    let Some(pub_id) = pub_id else {
+        return raw_aff_link.to_string();
+    };
+
+    let b64 = base64::engine::general_purpose::STANDARD.encode(origin_url.as_bytes());
+    let encoded: String = reqwest::Url::parse_with_params(
+        &format!("https://fast.accesstrade.com.vn/deep_link/v6/{pub_id}/{campaign_id}"),
+        &[("sub4", "radadeal"), ("url_enc", b64.as_str())],
+    )
+    .map(|u| u.to_string())
+    .unwrap_or_else(|_| raw_aff_link.to_string());
+
+    encoded
+}
+
 impl AccessTradeClient {
     pub fn new(api_key: &str) -> Result<Self> {
         let mut headers = HeaderMap::new();
@@ -120,7 +146,40 @@ impl AccessTradeClient {
         Ok(Self { http })
     }
 
-    /// Fetch available merchants that have active offers/coupons.
+    /// Fetch approved campaigns mapped by merchant login_name -> campaign_id.
+    pub async fn approved_campaigns(&self) -> Result<HashMap<String, String>> {
+        let url = format!("{BASE_URL}/campaigns?approval=successful");
+        let resp = self.http.get(&url).send().await.context("Request failed")?;
+        let status = resp.status();
+        let body = resp.text().await.context("Failed to read response body")?;
+
+        if !status.is_success() {
+            bail!("ACCESSTRADE /campaigns error ({status}): {body}");
+        }
+
+        let raw: Value = serde_json::from_str(&body).context("Failed to parse JSON response")?;
+        let mut map = HashMap::new();
+        if let Some(items) = raw.get("data").and_then(|d| d.as_array()) {
+            for item in items {
+                let merchant = item
+                    .get("merchant")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_lowercase();
+                let id = item
+                    .get("id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                if !merchant.is_empty() && !id.is_empty() {
+                    map.insert(merchant, id);
+                }
+            }
+        }
+        Ok(map)
+    }
+
+    /// List available merchants that have active offers/coupons.
     pub async fn list_merchants(&self) -> Result<Value> {
         let url = format!("{BASE_URL}/offers_informations/merchant_list");
         let resp = self.http.get(&url).send().await.context("Request failed")?;
@@ -141,6 +200,7 @@ impl AccessTradeClient {
         limit: usize,
         keyword: Option<&str>,
     ) -> Result<Vec<CouponDeal>> {
+        let approved_campaigns = self.approved_campaigns().await.unwrap_or_default();
         let fetch_limit = (limit * 6).clamp(30, 100);
         let mut url = format!("{BASE_URL}/offers_informations?limit={fetch_limit}");
         if let Some(m) = merchant {
@@ -222,16 +282,28 @@ impl AccessTradeClient {
                 .filter(|s| !s.is_empty())
                 .map(|s| s.to_string());
 
-            let aff_link = item
+            let aff_link_raw = item
                 .get("aff_link")
                 .or_else(|| item.get("link"))
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .to_string();
 
-            if aff_link.is_empty() {
+            if aff_link_raw.is_empty() {
                 continue;
             }
+
+            let origin_url = item
+                .get("link")
+                .and_then(|v| v.as_str())
+                .filter(|s| s.starts_with("http"))
+                .unwrap_or(&aff_link_raw);
+
+            let aff_link = if let Some(cid) = approved_campaigns.get(&merchant_name.to_lowercase()) {
+                upgrade_to_v6_deeplink(&aff_link_raw, origin_url, cid)
+            } else {
+                aff_link_raw
+            };
 
             let image = item
                 .get("image")
@@ -271,6 +343,7 @@ impl AccessTradeClient {
         domain: &str,
         limit: usize,
     ) -> Result<Vec<ProductDeal>> {
+        let approved_campaigns = self.approved_campaigns().await.unwrap_or_default();
         let fetch_limit = (limit * 2).clamp(20, 80);
         let url = format!(
             "{BASE_URL}/datafeeds?domain={domain}&status_discount=1&limit={fetch_limit}"
@@ -306,12 +379,32 @@ impl AccessTradeClient {
                 .unwrap_or("")
                 .trim()
                 .to_string();
-            let aff_link = item
+            let aff_link_raw = item
                 .get("aff_link")
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .trim()
                 .to_string();
+            let origin_url = item
+                .get("url")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let merchant_str = item
+                .get("merchant")
+                .and_then(|v| v.as_str())
+                .unwrap_or(domain)
+                .to_string();
+            let aff_link = if !origin_url.is_empty() {
+                if let Some(cid) = approved_campaigns.get(&merchant_str.to_lowercase()) {
+                    upgrade_to_v6_deeplink(&aff_link_raw, &origin_url, cid)
+                } else {
+                    aff_link_raw
+                }
+            } else {
+                aff_link_raw
+            };
             let price = item.get("price").and_then(|v| v.as_f64()).unwrap_or(0.0) as u64;
             let sale_price = item.get("discount").and_then(|v| v.as_f64()).unwrap_or(0.0) as u64;
 
@@ -347,11 +440,7 @@ impl AccessTradeClient {
             products.push(ProductDeal {
                 id: raw_id.to_string(),
                 slug,
-                merchant: item
-                    .get("merchant")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or(domain)
-                    .to_string(),
+                merchant: merchant_str,
                 domain: domain.to_string(),
                 name,
                 price,
@@ -420,6 +509,16 @@ mod tests {
         assert!(!is_good_deal("[Shop B]-Giảm 10,000 VNĐ cho đơn 99,000 VNĐ"));
         assert!(is_good_deal("[WMF Official Store]-Giảm 13%-tối đa 4,000,000 VNĐ"));
         assert!(is_good_deal("[HLA Garment Store]-Giảm 180,000 VNĐ cho đơn tối thiểu 399,000 VNĐ"));
+    }
+
+    #[test]
+    fn upgrades_legacy_isclix_link_to_v6_deeplink() {
+        let legacy = "https://go.isclix.com/deep_link/5343932115220665411?url=https%3A%2F%2Ftiki.vn%2F";
+        let upgraded = upgrade_to_v6_deeplink(legacy, "https://tiki.vn/", "4348614231480407268");
+        assert!(upgraded.starts_with(
+            "https://fast.accesstrade.com.vn/deep_link/v6/5343932115220665411/4348614231480407268?"
+        ));
+        assert!(upgraded.contains("url_enc=aHR0cHM6Ly90aWtpLnZuLw%3D%3D"));
     }
 }
 
