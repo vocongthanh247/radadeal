@@ -1,14 +1,29 @@
 import type { ProductDeal, VoucherDeal } from "@/types/deal";
 import type { ParsedVoucher } from "@/lib/format";
 
-function getMerchantBucket(p: ProductDeal): "cellphones" | "concung" | "tiki" | "other" {
+/**
+ * Rada Deal Ranking Engine — built from 3 battle-tested open-source algorithms:
+ * 1. Reciprocal Rank Fusion (RRF, Cormack et al. — Elasticsearch / Qdrant / Hybrid Search)
+ *    Fuses incomparable signals (% discount, VND savings, impulse price fit) without fragile raw-score tuning.
+ * 2. Author/Merchant Diversity Decay (X / twitter/the-algorithm AuthorBasedListwiseRescoringProvider)
+ *    Applies exponential repetition decay so one store never monopolizes the top row.
+ * 3. Maximal Marginal Relevance (MMR-lite via token Jaccard similarity)
+ *    Prevents near-duplicate SKUs (e.g. two sizes of the same baby pillow) from sitting back-to-back.
+ */
+
+const RRF_K = 12; // Tuned for curated catalogs (20–120 deals)
+const MERCHANT_DECAY = 0.55;
+const MERCHANT_FLOOR = 0.25;
+const MMR_LAMBDA = 0.82; // Balance relevance (0.82) vs title novelty (0.18)
+
+function getMerchantBucket(p: ProductDeal): string {
   const m = `${p.merchant} ${p.domain}`.toLowerCase();
-  if (m.includes("cellphones") || m.includes("hoangha") || m.includes("shopdunk")) {
-    return "cellphones";
-  }
+  if (m.includes("cellphones")) return "cellphones";
+  if (m.includes("hoangha")) return "hoangha";
+  if (m.includes("shopdunk")) return "shopdunk";
   if (m.includes("concung")) return "concung";
   if (m.includes("tiki")) return "tiki";
-  return "other";
+  return m || "other";
 }
 
 function isUsedCondition(name: string): boolean {
@@ -22,83 +37,136 @@ function isUsedCondition(name: string): boolean {
   );
 }
 
-/**
- * Compute a balanced Deal Value Score inspired by Slickdeals / DealNews:
- * - Rewards deep discount % (stronger boost for >= 30%)
- * - Rewards real VND savings logarithmically (avoids tiny-savings ties)
- * - Rewards impulse-friendly price range (100K - 1.5M VND)
- * - Moderates used/scratched items so brand-new official deals lead trust-first feeds
- */
-export function scoreProductDeal(p: ProductDeal): number {
-  const savings = Math.max(0, p.price - p.sale_price);
-  let score = p.discount_pct * 2.2;
+function tokenizeTitle(name: string): Set<string> {
+  return new Set(
+    name
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]+/gu, " ")
+      .split(/\s+/)
+      .filter((t) => t.length >= 2)
+  );
+}
 
-  if (p.discount_pct >= 30) score += 18;
-  if (p.discount_pct >= 45) score += 12;
-
-  // Logarithmic savings bonus: 300k saved ≈ +27pts, 1tr saved ≈ +30pts
-  if (savings > 0) {
-    score += Math.min(35, Math.log10(savings / 1000 + 1) * 11);
+function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let inter = 0;
+  for (const token of a) {
+    if (b.has(token)) inter++;
   }
-
-  // Impulse-buying sweet spot (great for casual browsers)
-  if (p.sale_price >= 100_000 && p.sale_price <= 1_500_000) {
-    score += 14;
-  } else if (p.sale_price > 5_000_000) {
-    score -= 10;
-  }
-
-  // Trust-first penalty for used/scratched items on default homepage feed
-  if (isUsedCondition(p.name)) {
-    score -= 28;
-  }
-
-  return Math.round(score * 100) / 100;
+  return inter / (a.size + b.size - inter);
 }
 
 /**
- * Rank products for "Đề xuất hôm nay" using:
- * 1) Deal Value Score descending inside each merchant bucket
- * 2) Round-robin diversity interleaving so Row 1 always mixes Tech + Mom & Baby + Tiki
+ * Compute base relevance score using Reciprocal Rank Fusion (RRF) across 3 independent signals:
+ * - Signal A (weight 1.4): Discount % rank (deep deals)
+ * - Signal B (weight 1.1): Absolute VND savings rank (real money saved)
+ * - Signal C (weight 0.9): Impulse-buy price fit rank (sweet spot 100K - 1.5M VND)
+ * Plus a trust-first multiplier for brand-new vs used/scratched items.
+ */
+export function computeRrfScores(products: ProductDeal[]): Map<string, number> {
+  const scores = new Map<string, number>();
+  if (products.length === 0) return scores;
+
+  const byDiscount = [...products].sort((a, b) => b.discount_pct - a.discount_pct);
+  const bySavings = [...products].sort(
+    (a, b) => b.price - b.sale_price - (a.price - a.sale_price)
+  );
+  const byImpulseFit = [...products].sort((a, b) => {
+    const fit = (price: number) => {
+      if (price >= 100_000 && price <= 1_500_000) return 3;
+      if (price < 100_000) return 2;
+      if (price <= 5_000_000) return 1;
+      return 0;
+    };
+    const diff = fit(b.sale_price) - fit(a.sale_price);
+    return diff !== 0 ? diff : b.discount_pct - a.discount_pct;
+  });
+
+  const addRrf = (ranked: ProductDeal[], weight: number) => {
+    ranked.forEach((item, idx) => {
+      const rank = idx + 1;
+      scores.set(item.id, (scores.get(item.id) || 0) + weight / (RRF_K + rank));
+    });
+  };
+
+  addRrf(byDiscount, 1.4);
+  addRrf(bySavings, 1.1);
+  addRrf(byImpulseFit, 0.9);
+
+  // Trust-first condition adjustment for skeptical buyers
+  for (const p of products) {
+    if (isUsedCondition(p.name)) {
+      scores.set(p.id, (scores.get(p.id) || 0) * 0.62);
+    }
+  }
+
+  return scores;
+}
+
+/**
+ * Re-rank products with:
+ * 1) RRF base score (scale-free quality fusion)
+ * 2) Twitter/X exponential Merchant Diversity Decay: mult(n) = (1 - floor) * decay^n + floor
+ * 3) MMR-lite title Jaccard diversity penalty (avoids duplicate SKUs side-by-side)
  */
 export function rankProductsDiversified(products: ProductDeal[]): ProductDeal[] {
-  const buckets = new Map<string, ProductDeal[]>();
-  for (const p of products) {
-    const key = getMerchantBucket(p);
-    const arr = buckets.get(key) || [];
-    arr.push(p);
-    buckets.set(key, arr);
-  }
+  if (products.length <= 1) return products;
 
-  // Sort each bucket by Deal Value Score descending
-  const sortedBuckets = Array.from(buckets.values())
-    .map((arr) => [...arr].sort((a, b) => scoreProductDeal(b) - scoreProductDeal(a)))
-    // Order buckets so the highest-scoring deal starts first
-    .sort((a, b) => scoreProductDeal(b[0]) - scoreProductDeal(a[0]));
+  const baseScores = computeRrfScores(products);
+  const tokensMap = new Map<string, Set<string>>();
+  for (const p of products) tokensMap.set(p.id, tokenizeTitle(p.name));
 
-  const result: ProductDeal[] = [];
-  let round = 0;
-  let added = true;
-  while (added) {
-    added = false;
-    for (const bucket of sortedBuckets) {
-      if (round < bucket.length) {
-        result.push(bucket[round]);
-        added = true;
+  const remaining = new Set(products);
+  const selected: ProductDeal[] = [];
+  const merchantCounts = new Map<string, number>();
+
+  while (remaining.size > 0) {
+    let best: ProductDeal | null = null;
+    let bestScore = -Infinity;
+
+    for (const candidate of remaining) {
+      const base = baseScores.get(candidate.id) || 0;
+      const bucket = getMerchantBucket(candidate);
+      const seenCount = merchantCounts.get(bucket) || 0;
+
+      // X/Twitter Author Diversity Decay formula
+      const merchantMult =
+        (1 - MERCHANT_FLOOR) * Math.pow(MERCHANT_DECAY, seenCount) + MERCHANT_FLOOR;
+      const decayedScore = base * merchantMult;
+
+      // MMR-lite max similarity against recently selected items (window = last 4 cards / 1 row)
+      let maxSim = 0;
+      const candTokens = tokensMap.get(candidate.id)!;
+      const windowStart = Math.max(0, selected.length - 4);
+      for (let i = windowStart; i < selected.length; i++) {
+        const sim = jaccardSimilarity(candTokens, tokensMap.get(selected[i].id)!);
+        if (sim > maxSim) maxSim = sim;
+      }
+
+      const finalScore = MMR_LAMBDA * decayedScore - (1 - MMR_LAMBDA) * maxSim * 0.08;
+      if (finalScore > bestScore) {
+        bestScore = finalScore;
+        best = candidate;
       }
     }
-    round++;
+
+    if (!best) break;
+    selected.push(best);
+    remaining.delete(best);
+    const b = getMerchantBucket(best);
+    merchantCounts.set(b, (merchantCounts.get(b) || 0) + 1);
   }
-  return result;
+
+  return selected;
 }
 
 /**
- * Pick the single best Hero Featured Deal:
- * Prefer highest Deal Value Score (brand-new, deep %, strong real VND savings).
+ * Pick the single best Hero Featured Deal using pure RRF quality score.
  */
 export function pickFeaturedProduct(products: ProductDeal[]): ProductDeal | undefined {
   if (!products.length) return undefined;
-  return [...products].sort((a, b) => scoreProductDeal(b) - scoreProductDeal(a))[0];
+  const scores = computeRrfScores(products);
+  return [...products].sort((a, b) => (scores.get(b.id) || 0) - (scores.get(a.id) || 0))[0];
 }
 
 /**
