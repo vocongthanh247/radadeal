@@ -143,6 +143,9 @@ export default function DealHub({ catalog }: Props) {
 
   const filteredPromos = useMemo(() => {
     return PINNED_PROMOS.filter((item) => {
+      if (category === "fnb" && item.category !== "fnb") return false;
+      if (category === "tech" && item.category !== "tech") return false;
+      if (category === "vouchers") return false;
       if (!q) return true;
       return (
         item.brand.toLowerCase().includes(q) ||
@@ -151,7 +154,7 @@ export default function DealHub({ catalog }: Props) {
         item.categoryLabel.toLowerCase().includes(q)
       );
     });
-  }, [q]);
+  }, [q, category]);
 
   const matchesPriceBucket = (price: number, bucket: PriceBucket) => {
     if (bucket === "all") return true;
@@ -302,12 +305,12 @@ export default function DealHub({ catalog }: Props) {
   const totalCount =
     filteredPromos.length + filteredProducts.length + filteredVouchers.length;
 
-  const showFnb = (category === "all" || category === "fnb") && filteredPromos.length > 0;
+  const showPromos = filteredPromos.length > 0;
   const showTech = (category === "all" || category === "tech") && filteredProducts.length > 0;
   const showVouchers = category === "all" || category === "vouchers";
 
   const hasAnyVisible =
-    showFnb || showTech || (showVouchers && filteredVouchers.length > 0);
+    showPromos || showTech || (showVouchers && filteredVouchers.length > 0);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -517,9 +520,9 @@ export default function DealHub({ catalog }: Props) {
         <section className="mt-8 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-4">
           <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-zinc-100 p-1">
             {[
-              { id: "all", label: "Tất cả", count: totalCount, icon: Sparkles },
-              { id: "fnb", label: "Ăn uống · F&B", count: filteredPromos.length, icon: Coffee },
-              { id: "tech", label: "Công nghệ", count: filteredProducts.length, icon: Laptop },
+              { id: "all", label: "Tất cả", count: PINNED_PROMOS.length + filteredProducts.length + filteredVouchers.length, icon: Sparkles },
+              { id: "fnb", label: "Ăn uống · F&B", count: PINNED_PROMOS.filter((x) => x.category === "fnb").length, icon: Coffee },
+              { id: "tech", label: "Công nghệ", count: filteredProducts.length + PINNED_PROMOS.filter((x) => x.category === "tech").length, icon: Laptop },
               { id: "vouchers", label: "Mã giảm giá", count: filteredVouchers.length, icon: Ticket },
             ].map((t) => {
               const Icon = t.icon;
@@ -706,39 +709,77 @@ export default function DealHub({ catalog }: Props) {
           </div>
         )}
 
-        {/* SECTION 1: F&B & INSTANT REDEEM PROMOS (Highlands Coffee, etc.) */}
-        {showFnb && (
+        {/* SECTION 1: CURATED BRAND & INSTANT REDEEM PROMOS */}
+        {showPromos && (
           <section className="mt-8">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Coffee className="h-5 w-5 text-amber-700" />
                 <h2 className="font-display text-xl font-extrabold tracking-tight text-zinc-950">
-                  Ưu đãi Ăn uống &amp; Nhận mã tức thì
+                  Ưu đãi Thương hiệu &amp; Nhận mã tức thì
                 </h2>
               </div>
               <span className="text-xs font-semibold text-zinc-500">
-                Nhận miễn phí · Dùng ngay tại quầy
+                Chính hãng · Áp dụng ngay hôm nay
               </span>
             </div>
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {filteredPromos.map((promo) => {
                 const saved = savedIds.includes(`f:${promo.id}`);
+                const theme =
+                  promo.accent === "orange"
+                    ? {
+                        card: "border-orange-200/80 from-[#FFF9F2] via-white to-[#FFF1E0] hover:border-orange-300",
+                        iconBg: "bg-[#EA580C]",
+                        btn: "bg-[#EA580C] hover:bg-[#C2410C]",
+                        label: "text-orange-700",
+                      }
+                    : promo.accent === "zinc"
+                      ? {
+                          card: "border-zinc-200 from-zinc-50 via-white to-zinc-100/80 hover:border-zinc-400",
+                          iconBg: "bg-zinc-950",
+                          btn: "bg-zinc-950 hover:bg-zinc-800",
+                          label: "text-zinc-700",
+                        }
+                      : promo.accent === "rose"
+                        ? {
+                            card: "border-rose-200/80 from-[#FFF5F7] via-white to-[#FFE4EA] hover:border-rose-300",
+                            iconBg: "bg-rose-600",
+                            btn: "bg-rose-600 hover:bg-rose-700",
+                            label: "text-rose-700",
+                          }
+                        : {
+                            card: "border-amber-200/80 from-[#FFFBF5] via-white to-[#FFF4E6] hover:border-amber-300",
+                            iconBg: "bg-[#B22830]",
+                            btn: "bg-[#B22830] hover:bg-[#8E1E24]",
+                            label: "text-amber-800",
+                          };
+                const PromoIcon =
+                  promo.category === "tech"
+                    ? Laptop
+                    : promo.category === "fashion"
+                      ? Tag
+                      : Coffee;
                 return (
                   <article
                     key={promo.id}
-                    className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-amber-200/80 bg-gradient-to-br from-[#FFFBF5] via-white to-[#FFF4E6] p-5 shadow-xs transition duration-200 hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md sm:flex-row sm:items-center sm:gap-5"
+                    className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border bg-gradient-to-br p-5 shadow-xs transition duration-200 hover:-translate-y-0.5 hover:shadow-md sm:flex-row sm:items-center sm:gap-5 ${theme.card}`}
                   >
                     <div className="flex items-start gap-4">
-                      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#B22830] text-white shadow-sm">
-                        <Coffee className="h-7 w-7" />
+                      <div
+                        className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-white shadow-sm ${theme.iconBg}`}
+                      >
+                        <PromoIcon className="h-7 w-7" />
                       </div>
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded-md bg-[#B22830] px-2 py-0.5 font-display text-[10.5px] font-extrabold tracking-wide text-white">
+                          <span
+                            className={`rounded-md px-2 py-0.5 font-display text-[10.5px] font-extrabold tracking-wide text-white ${theme.iconBg}`}
+                          >
                             {promo.badge}
                           </span>
-                          <span className="text-xs font-bold text-amber-800">
+                          <span className={`text-xs font-bold ${theme.label}`}>
                             {promo.brand} · {promo.categoryLabel}
                           </span>
                         </div>
@@ -754,7 +795,7 @@ export default function DealHub({ catalog }: Props) {
                         href={promo.aff_link}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#B22830] px-4 py-2.5 font-display text-xs font-bold text-white shadow-xs transition hover:bg-[#8E1E24] sm:flex-initial"
+                        className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 font-display text-xs font-bold text-white shadow-xs transition sm:flex-initial ${theme.btn}`}
                       >
                         <span>{promo.ctaLabel}</span>
                         <ArrowRight className="h-3.5 w-3.5" />
