@@ -148,7 +148,7 @@ impl AccessTradeClient {
 
     /// Fetch approved campaigns mapped by merchant login_name -> campaign_id.
     pub async fn approved_campaigns(&self) -> Result<HashMap<String, String>> {
-        let url = format!("{BASE_URL}/campaigns?approval=successful");
+        let url = format!("{BASE_URL}/campaigns?approval=successful&limit=50");
         let resp = self.http.get(&url).send().await.context("Request failed")?;
         let status = resp.status();
         let body = resp.text().await.context("Failed to read response body")?;
@@ -411,9 +411,17 @@ impl AccessTradeClient {
                 .unwrap_or("")
                 .to_string();
             let m_key = merchant_str.to_lowercase();
+            let d_key = domain_str
+                .to_lowercase()
+                .split('.')
+                .next()
+                .unwrap_or("")
+                .to_string();
             let cid = approved_campaigns
                 .get(&m_key)
-                .or_else(|| approved_campaigns.get(&format!("{m_key}_cps")));
+                .or_else(|| approved_campaigns.get(&format!("{m_key}_cps")))
+                .or_else(|| approved_campaigns.get(&d_key))
+                .or_else(|| approved_campaigns.get(&format!("{d_key}_cps")));
             let Some(cid) = cid else {
                 // Skip unapproved merchants so broken go.isclix.com links never leak to the site
                 continue;

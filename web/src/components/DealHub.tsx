@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
+  Baby,
   Bookmark,
   Check,
   Clock,
@@ -11,6 +12,7 @@ import {
   ExternalLink,
   Flame,
   Laptop,
+  Plane,
   Search,
   ShieldCheck,
   SlidersHorizontal,
@@ -33,13 +35,42 @@ interface Props {
   catalog: CatalogData;
 }
 
-type CategoryTab = "all" | "fnb" | "tech" | "fashion" | "vouchers";
+type CategoryTab =
+  | "all"
+  | "fnb"
+  | "tech"
+  | "mom_baby"
+  | "fashion"
+  | "travel"
+  | "vouchers";
 type VoucherFilter = "all" | "shopee" | "tikivn" | "official";
 type DiscountBucket = 0 | 15 | 30 | 50;
 type PriceBucket = "all" | "under300k" | "300k-1m" | "over1m";
 type SortMode = "featured" | "discount" | "price-asc" | "expiry";
 
 const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH || "";
+
+function getProductCategory(p: ProductDeal): "tech" | "mom_baby" | "other" {
+  const m = `${p.merchant} ${p.domain}`.toLowerCase();
+  if (m.includes("cellphones") || m.includes("hoangha") || m.includes("shopdunk")) {
+    return "tech";
+  }
+  if (m.includes("concung")) {
+    return "mom_baby";
+  }
+  return "other";
+}
+
+function getProductBrandMeta(p: ProductDeal): { label: string; badge: string; colorClass: string } {
+  const m = `${p.merchant} ${p.domain}`.toLowerCase();
+  if (m.includes("cellphones")) {
+    return { label: "CellphoneS", badge: "CellphoneS Chính Hãng", colorClass: "text-red-600" };
+  }
+  if (m.includes("concung")) {
+    return { label: "Con Cưng", badge: "Con Cưng Chính Hãng", colorClass: "text-pink-600" };
+  }
+  return { label: "Tiki Trading", badge: "Tiki Chính Hãng", colorClass: "text-blue-600" };
+}
 
 export default function DealHub({ catalog }: Props) {
   const [category, setCategory] = useState<CategoryTab>("all");
@@ -123,7 +154,7 @@ export default function DealHub({ catalog }: Props) {
   };
 
   const copyCode = (code: string, key: string) => {
-    navigator.clipboard?.writeText(code).catch(() => {});
+    navigator.clipboard?.writeText(code).catch(() => { });
     setCopiedKey(key);
     showToast(`Đã copy mã ${code}`);
     setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 1800);
@@ -131,7 +162,7 @@ export default function DealHub({ catalog }: Props) {
 
   const copyAndGo = (code: string | null, url: string) => {
     if (code) {
-      navigator.clipboard?.writeText(code).catch(() => {});
+      navigator.clipboard?.writeText(code).catch(() => { });
       showToast(`Đã copy mã ${code} — Đang mở sàn...`);
     } else {
       showToast("Đang mở ưu đãi chính hãng...");
@@ -143,10 +174,8 @@ export default function DealHub({ catalog }: Props) {
 
   const filteredPromos = useMemo(() => {
     return PINNED_PROMOS.filter((item) => {
-      if (category === "fnb" && item.category !== "fnb") return false;
-      if (category === "tech" && item.category !== "tech") return false;
-      if (category === "fashion" && item.category !== "fashion") return false;
       if (category === "vouchers") return false;
+      if (category !== "all" && item.category !== category) return false;
       if (!q) return true;
       return (
         item.brand.toLowerCase().includes(q) ||
@@ -164,7 +193,7 @@ export default function DealHub({ catalog }: Props) {
     return price > 1_000_000;
   };
 
-  const filteredProducts = useMemo(() => {
+  const baseFilteredProducts = useMemo(() => {
     const list = catalog.products.filter((p) => {
       if (minDiscount > 0 && p.discount_pct < minDiscount) return false;
       if (!matchesPriceBucket(p.sale_price, priceBucket)) return false;
@@ -183,6 +212,17 @@ export default function DealHub({ catalog }: Props) {
     }
     return list;
   }, [catalog.products, q, sortMode, minDiscount, priceBucket]);
+
+  const filteredProducts = useMemo(() => {
+    if (category === "all") return baseFilteredProducts;
+    if (category === "tech") {
+      return baseFilteredProducts.filter((p) => getProductCategory(p) === "tech");
+    }
+    if (category === "mom_baby") {
+      return baseFilteredProducts.filter((p) => getProductCategory(p) === "mom_baby");
+    }
+    return [];
+  }, [baseFilteredProducts, category]);
 
   const enrichedVouchers = useMemo(() => {
     return catalog.vouchers.map((v) => ({
@@ -303,15 +343,24 @@ export default function DealHub({ catalog }: Props) {
   ).length;
   const officialCount = enrichedVouchers.filter((x) => x.meta.isOfficial).length;
 
+  const techProductCount = baseFilteredProducts.filter(
+    (p) => getProductCategory(p) === "tech"
+  ).length;
+  const momBabyProductCount = baseFilteredProducts.filter(
+    (p) => getProductCategory(p) === "mom_baby"
+  ).length;
+
   const totalCount =
     filteredPromos.length + filteredProducts.length + filteredVouchers.length;
 
   const showPromos = filteredPromos.length > 0;
-  const showTech = (category === "all" || category === "tech") && filteredProducts.length > 0;
+  const showProducts =
+    (category === "all" || category === "tech" || category === "mom_baby") &&
+    filteredProducts.length > 0;
   const showVouchers = category === "all" || category === "vouchers";
 
   const hasAnyVisible =
-    showPromos || showTech || (showVouchers && filteredVouchers.length > 0);
+    showPromos || showProducts || (showVouchers && filteredVouchers.length > 0);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -342,7 +391,7 @@ export default function DealHub({ catalog }: Props) {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm Highlands, CellphoneS, mã giảm giá..."
+              placeholder="Tìm Highlands, CellphoneS, Con Cưng, Trip.com..."
               className="w-full rounded-xl border border-zinc-200 bg-zinc-50 py-2 pl-10 pr-14 text-sm text-zinc-900 placeholder:text-zinc-400 transition focus:border-zinc-900 focus:bg-white focus:outline-none focus:ring-4 focus:ring-zinc-900/5"
             />
             <kbd className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-zinc-200 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-zinc-400">
@@ -383,7 +432,7 @@ export default function DealHub({ catalog }: Props) {
             <div>
               <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200/70">
                 <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                Đang mở {totalCount} ưu đãi · Ăn uống, Công nghệ &amp; Sàn TMĐT
+                Đang mở {totalCount} ưu đãi · Ăn uống, Công nghệ, Mẹ &amp; Bé, Du lịch
               </div>
 
               <h1 className="font-display mt-4 text-3xl font-extrabold tracking-tight text-zinc-950 sm:text-4xl lg:text-[42px] lg:leading-[1.12]">
@@ -392,7 +441,7 @@ export default function DealHub({ catalog }: Props) {
               </h1>
 
               <p className="mt-3 max-w-xl text-sm leading-relaxed text-zinc-600 sm:text-[15px]">
-                Tổng hợp ưu đãi Highlands Coffee, deal công nghệ CellphoneS và mã giảm giá
+                Tổng hợp ưu đãi Highlands, CellphoneS, Con Cưng, Trip.com và kho mã giảm giá
                 chính hãng. Lọc nhanh theo danh mục, không quảng cáo rác.
               </p>
 
@@ -403,7 +452,7 @@ export default function DealHub({ catalog }: Props) {
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Tìm Highlands, CellphoneS, mã giảm giá..."
+                  placeholder="Tìm Highlands, CellphoneS, Con Cưng, Trip.com..."
                   className="w-full rounded-xl border border-zinc-200 bg-zinc-50 py-2.5 pl-10 pr-4 text-sm text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none"
                 />
               </div>
@@ -459,15 +508,9 @@ export default function DealHub({ catalog }: Props) {
                 </div>
                 <div className="min-w-0 flex-1">
                   <div
-                    className={`text-xs font-bold uppercase tracking-wide ${
-                      featuredProduct.merchant.toLowerCase().includes("cellphones")
-                        ? "text-red-600"
-                        : "text-blue-600"
-                    }`}
+                    className={`text-xs font-bold uppercase tracking-wide ${getProductBrandMeta(featuredProduct).colorClass}`}
                   >
-                    {featuredProduct.merchant.toLowerCase().includes("cellphones")
-                      ? "CellphoneS Chính Hãng"
-                      : "Tiki Chính Hãng"}
+                    {getProductBrandMeta(featuredProduct).badge}
                   </div>
                   <h2 className="font-display mt-1 line-clamp-2 text-base font-bold leading-snug text-zinc-950">
                     {featuredProduct.name}
@@ -499,17 +542,15 @@ export default function DealHub({ catalog }: Props) {
                 <button
                   type="button"
                   onClick={() => toggleSave(`p:${featuredProduct.id}`)}
-                  className={`flex h-11 w-11 items-center justify-center rounded-xl border transition ${
-                    savedIds.includes(`p:${featuredProduct.id}`)
+                  className={`flex h-11 w-11 items-center justify-center rounded-xl border transition ${savedIds.includes(`p:${featuredProduct.id}`)
                       ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
                       : "border-zinc-200 bg-white text-zinc-500 hover:border-zinc-900 hover:text-zinc-950"
-                  }`}
+                    }`}
                   aria-label="Lưu deal nổi bật"
                 >
                   <Bookmark
-                    className={`h-4 w-4 ${
-                      savedIds.includes(`p:${featuredProduct.id}`) ? "fill-[#FF4D1C]" : ""
-                    }`}
+                    className={`h-4 w-4 ${savedIds.includes(`p:${featuredProduct.id}`) ? "fill-[#FF4D1C]" : ""
+                      }`}
                   />
                 </button>
               </div>
@@ -521,11 +562,50 @@ export default function DealHub({ catalog }: Props) {
         <section className="mt-8 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-4">
           <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-zinc-100 p-1">
             {[
-              { id: "all", label: "Tất cả", count: PINNED_PROMOS.length + filteredProducts.length + filteredVouchers.length, icon: Sparkles },
-              { id: "fnb", label: "Ăn uống · F&B", count: PINNED_PROMOS.filter((x) => x.category === "fnb").length, icon: Coffee },
-              { id: "tech", label: "Công nghệ", count: filteredProducts.length + PINNED_PROMOS.filter((x) => x.category === "tech").length, icon: Laptop },
-              { id: "fashion", label: "Làm đẹp · Thời trang", count: PINNED_PROMOS.filter((x) => x.category === "fashion").length, icon: Tag },
-              { id: "vouchers", label: "Mã giảm giá", count: filteredVouchers.length, icon: Ticket },
+              {
+                id: "all",
+                label: "Tất cả",
+                count: PINNED_PROMOS.length + baseFilteredProducts.length + filteredVouchers.length,
+                icon: Sparkles,
+              },
+              {
+                id: "fnb",
+                label: "Ăn uống",
+                count: PINNED_PROMOS.filter((x) => x.category === "fnb").length,
+                icon: Coffee,
+              },
+              {
+                id: "tech",
+                label: "Công nghệ",
+                count: techProductCount + PINNED_PROMOS.filter((x) => x.category === "tech").length,
+                icon: Laptop,
+              },
+              {
+                id: "mom_baby",
+                label: "Mẹ & Bé",
+                count:
+                  momBabyProductCount +
+                  PINNED_PROMOS.filter((x) => x.category === "mom_baby").length,
+                icon: Baby,
+              },
+              {
+                id: "fashion",
+                label: "Làm đẹp",
+                count: PINNED_PROMOS.filter((x) => x.category === "fashion").length,
+                icon: Tag,
+              },
+              {
+                id: "travel",
+                label: "Du lịch",
+                count: PINNED_PROMOS.filter((x) => x.category === "travel").length,
+                icon: Plane,
+              },
+              {
+                id: "vouchers",
+                label: "Mã giảm giá",
+                count: filteredVouchers.length,
+                icon: Ticket,
+              },
             ].map((t) => {
               const Icon = t.icon;
               const active = category === t.id;
@@ -534,11 +614,10 @@ export default function DealHub({ catalog }: Props) {
                   key={t.id}
                   type="button"
                   onClick={() => setCategory(t.id as CategoryTab)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-bold transition ${
-                    active
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-bold transition ${active
                       ? "bg-white text-zinc-950 shadow-xs"
                       : "text-zinc-500 hover:text-zinc-900"
-                  }`}
+                    }`}
                 >
                   <Icon className={`h-4 w-4 ${active ? "text-[#FF4D1C]" : "text-zinc-400"}`} />
                   <span>{t.label}</span>
@@ -592,11 +671,10 @@ export default function DealHub({ catalog }: Props) {
                   key={pct}
                   type="button"
                   onClick={() => setMinDiscount(pct)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
-                    minDiscount === pct
+                  className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${minDiscount === pct
                       ? "bg-[#FF4D1C] text-white"
                       : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-950"
-                  }`}
+                    }`}
                 >
                   {pct === 0 ? "Tất cả" : `≥ ${pct}%`}
                 </button>
@@ -624,11 +702,10 @@ export default function DealHub({ catalog }: Props) {
                   key={b.id}
                   type="button"
                   onClick={() => setPriceBucket(b.id)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
-                    priceBucket === b.id
+                  className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${priceBucket === b.id
                       ? "bg-zinc-950 text-white"
                       : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-950"
-                  }`}
+                    }`}
                 >
                   {b.label}
                 </button>
@@ -643,11 +720,10 @@ export default function DealHub({ catalog }: Props) {
             <button
               type="button"
               onClick={() => setOnlyOfficial((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
-                onlyOfficial
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${onlyOfficial
                   ? "border-zinc-950 bg-zinc-950 text-white"
                   : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-900"
-              }`}
+                }`}
             >
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
               <span>Official / Mall</span>
@@ -655,11 +731,10 @@ export default function DealHub({ catalog }: Props) {
             <button
               type="button"
               onClick={() => setOnlyWithCode((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
-                onlyWithCode
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${onlyWithCode
                   ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
                   : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-900"
-              }`}
+                }`}
             >
               <Ticket className="h-3.5 w-3.5" />
               <span>Có mã Voucher</span>
@@ -732,44 +807,69 @@ export default function DealHub({ catalog }: Props) {
                 const theme =
                   promo.accent === "orange"
                     ? {
-                        card: "border-orange-200/80 from-[#FFF9F2] via-white to-[#FFF1E0] hover:border-orange-300",
-                        iconBg: "bg-[#EA580C]",
-                        btn: "bg-[#EA580C] hover:bg-[#C2410C]",
-                        label: "text-orange-700",
-                      }
+                      card: "border-orange-200/80 from-[#FFF9F2] via-white to-[#FFF1E0] hover:border-orange-300",
+                      iconBg: "bg-[#EA580C]",
+                      btn: "bg-[#EA580C] hover:bg-[#C2410C]",
+                      label: "text-orange-700",
+                    }
                     : promo.accent === "zinc"
                       ? {
-                          card: "border-zinc-200 from-zinc-50 via-white to-zinc-100/80 hover:border-zinc-400",
-                          iconBg: "bg-zinc-950",
-                          btn: "bg-zinc-950 hover:bg-zinc-800",
-                          label: "text-zinc-700",
-                        }
+                        card: "border-zinc-200 from-zinc-50 via-white to-zinc-100/80 hover:border-zinc-400",
+                        iconBg: "bg-zinc-950",
+                        btn: "bg-zinc-950 hover:bg-zinc-800",
+                        label: "text-zinc-700",
+                      }
                       : promo.accent === "rose"
                         ? {
-                            card: "border-rose-200/80 from-[#FFF5F7] via-white to-[#FFE4EA] hover:border-rose-300",
-                            iconBg: "bg-rose-600",
-                            btn: "bg-rose-600 hover:bg-rose-700",
-                            label: "text-rose-700",
-                          }
+                          card: "border-rose-200/80 from-[#FFF5F7] via-white to-[#FFE4EA] hover:border-rose-300",
+                          iconBg: "bg-rose-600",
+                          btn: "bg-rose-600 hover:bg-rose-700",
+                          label: "text-rose-700",
+                        }
                         : promo.accent === "emerald"
                           ? {
-                              card: "border-emerald-200/80 from-[#F2FDF7] via-white to-[#DCFCE7] hover:border-emerald-300",
-                              iconBg: "bg-emerald-600",
-                              btn: "bg-emerald-600 hover:bg-emerald-700",
-                              label: "text-emerald-700",
+                            card: "border-emerald-200/80 from-[#F2FDF7] via-white to-[#DCFCE7] hover:border-emerald-300",
+                            iconBg: "bg-emerald-600",
+                            btn: "bg-emerald-600 hover:bg-emerald-700",
+                            label: "text-emerald-700",
+                          }
+                          : promo.accent === "sky"
+                            ? {
+                              card: "border-sky-200/80 from-[#F0F9FF] via-white to-[#E0F2FE] hover:border-sky-300",
+                              iconBg: "bg-sky-600",
+                              btn: "bg-sky-600 hover:bg-sky-700",
+                              label: "text-sky-700",
                             }
-                          : {
-                            card: "border-amber-200/80 from-[#FFFBF5] via-white to-[#FFF4E6] hover:border-amber-300",
-                            iconBg: "bg-[#B22830]",
-                            btn: "bg-[#B22830] hover:bg-[#8E1E24]",
-                            label: "text-amber-800",
-                          };
+                            : promo.accent === "pink"
+                              ? {
+                                card: "border-pink-200/80 from-[#FDF2F8] via-white to-[#FCE7F3] hover:border-pink-300",
+                                iconBg: "bg-pink-600",
+                                btn: "bg-pink-600 hover:bg-pink-700",
+                                label: "text-pink-700",
+                              }
+                              : promo.accent === "indigo"
+                                ? {
+                                  card: "border-indigo-200/80 from-[#EEF2FF] via-white to-[#E0E7FF] hover:border-indigo-300",
+                                  iconBg: "bg-indigo-600",
+                                  btn: "bg-indigo-600 hover:bg-indigo-700",
+                                  label: "text-indigo-700",
+                                }
+                                : {
+                                  card: "border-amber-200/80 from-[#FFFBF5] via-white to-[#FFF4E6] hover:border-amber-300",
+                                  iconBg: "bg-[#B22830]",
+                                  btn: "bg-[#B22830] hover:bg-[#8E1E24]",
+                                  label: "text-amber-800",
+                                };
                 const PromoIcon =
                   promo.category === "tech"
                     ? Laptop
-                    : promo.category === "fashion"
-                      ? Tag
-                      : Coffee;
+                    : promo.category === "mom_baby"
+                      ? Baby
+                      : promo.category === "fashion"
+                        ? Tag
+                        : promo.category === "travel"
+                          ? Plane
+                          : Coffee;
                 return (
                   <article
                     key={promo.id}
@@ -813,11 +913,10 @@ export default function DealHub({ catalog }: Props) {
                         type="button"
                         onClick={() => toggleSave(`f:${promo.id}`)}
                         aria-label="Lưu ưu đãi"
-                        className={`flex h-9 w-9 items-center justify-center rounded-xl border transition ${
-                          saved
+                        className={`flex h-9 w-9 items-center justify-center rounded-xl border transition ${saved
                             ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
                             : "border-zinc-200 bg-white text-zinc-400 hover:border-zinc-900 hover:text-zinc-950"
-                        }`}
+                          }`}
                       >
                         <Bookmark className={`h-4 w-4 ${saved ? "fill-[#FF4D1C]" : ""}`} />
                       </button>
@@ -829,14 +928,18 @@ export default function DealHub({ catalog }: Props) {
           </section>
         )}
 
-        {/* SECTION 2: REAL DISCOUNTED TECH PRODUCTS */}
-        {showTech && (
+        {/* SECTION 2: REAL DISCOUNTED PRODUCTS */}
+        {showProducts && (
           <section className="mt-10">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Tag className="h-5 w-5 text-[#FF4D1C]" />
                 <h2 className="font-display text-xl font-extrabold tracking-tight text-zinc-950">
-                  Deal công nghệ đang giảm giá thật
+                  {category === "tech"
+                    ? "Deal công nghệ đang giảm giá thật"
+                    : category === "mom_baby"
+                      ? "Deal Mẹ & Bé đang giảm giá thật"
+                      : "Sản phẩm chính hãng đang giảm giá thật"}
                 </h2>
               </div>
               <span className="text-xs font-semibold text-zinc-500">
@@ -848,7 +951,7 @@ export default function DealHub({ catalog }: Props) {
               {filteredProducts.map((p) => {
                 const saved = savedIds.includes(`p:${p.id}`);
                 const savedAmount = p.price - p.sale_price;
-                const isCellphones = p.merchant.toLowerCase().includes("cellphones");
+                const brandMeta = getProductBrandMeta(p);
                 return (
                   <article
                     key={p.id}
@@ -868,11 +971,10 @@ export default function DealHub({ catalog }: Props) {
                         type="button"
                         onClick={() => toggleSave(`p:${p.id}`)}
                         aria-label="Lưu sản phẩm"
-                        className={`absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full border transition ${
-                          saved
+                        className={`absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full border transition ${saved
                             ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
                             : "border-zinc-200 bg-white/90 text-zinc-400 hover:text-zinc-900"
-                        }`}
+                          }`}
                       >
                         <Bookmark className={`h-3.5 w-3.5 ${saved ? "fill-[#FF4D1C]" : ""}`} />
                       </button>
@@ -880,11 +982,9 @@ export default function DealHub({ catalog }: Props) {
 
                     <div className="flex flex-1 flex-col border-t border-zinc-100 p-4">
                       <span
-                        className={`text-[11px] font-bold uppercase tracking-wide ${
-                          isCellphones ? "text-red-600" : "text-blue-600"
-                        }`}
+                        className={`text-[11px] font-bold uppercase tracking-wide ${brandMeta.colorClass}`}
                       >
-                        {isCellphones ? "CellphoneS" : "Tiki Trading"}
+                        {brandMeta.label}
                       </span>
                       <h3 className="mt-1 line-clamp-2 flex-1 text-sm font-semibold leading-snug text-zinc-900">
                         {p.name}
@@ -943,11 +1043,10 @@ export default function DealHub({ catalog }: Props) {
                     key={f.id}
                     type="button"
                     onClick={() => setVoucherFilter(f.id as VoucherFilter)}
-                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                      voucherFilter === f.id
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${voucherFilter === f.id
                         ? "bg-zinc-950 text-white"
                         : "border border-zinc-200 bg-white text-zinc-600 hover:border-zinc-900 hover:text-zinc-950"
-                    }`}
+                      }`}
                   >
                     {f.label} <span className="opacity-65">({f.count})</span>
                   </button>
@@ -989,11 +1088,10 @@ export default function DealHub({ catalog }: Props) {
                     >
                       {/* Left Ticket Stub */}
                       <div
-                        className={`relative flex w-28 shrink-0 flex-col items-center justify-center gap-1.5 border-r-2 border-dashed border-white/40 px-2.5 py-4 text-center text-white sm:w-32 ${
-                          isTiki
+                        className={`relative flex w-28 shrink-0 flex-col items-center justify-center gap-1.5 border-r-2 border-dashed border-white/40 px-2.5 py-4 text-center text-white sm:w-32 ${isTiki
                             ? "bg-gradient-to-br from-[#0B74E5] to-[#2596FF]"
                             : "bg-gradient-to-br from-[#EE4D2D] to-[#FF6A33]"
-                        }`}
+                          }`}
                       >
                         {voucher.image ? (
                           <img
@@ -1036,11 +1134,10 @@ export default function DealHub({ catalog }: Props) {
                               toggleSave(`v:${voucher.id}`);
                             }}
                             aria-label="Lưu mã"
-                            className={`shrink-0 rounded-lg p-1.5 transition ${
-                              saved
+                            className={`shrink-0 rounded-lg p-1.5 transition ${saved
                                 ? "bg-[#FFF1EC] text-[#FF4D1C]"
                                 : "text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900"
-                            }`}
+                              }`}
                           >
                             <Bookmark
                               className={`h-4 w-4 ${saved ? "fill-[#FF4D1C]" : ""}`}
@@ -1066,11 +1163,10 @@ export default function DealHub({ catalog }: Props) {
                                 e.stopPropagation();
                                 copyCode(voucher.coupon_code!, voucher.id);
                               }}
-                              className={`flex min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border border-dashed px-3 py-2 text-xs font-bold transition ${
-                                isCopied
+                              className={`flex min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border border-dashed px-3 py-2 text-xs font-bold transition ${isCopied
                                   ? "border-emerald-500 bg-emerald-50 text-emerald-700"
                                   : "border-zinc-300 bg-zinc-50 text-zinc-900 hover:border-[#FF4D1C] hover:bg-[#FFF1EC]"
-                              }`}
+                                }`}
                             >
                               <code className="truncate font-display text-[13px] font-extrabold">
                                 {voucher.coupon_code}
@@ -1266,7 +1362,7 @@ export default function DealHub({ catalog }: Props) {
                       type="button"
                       onClick={() => {
                         const url = `${catalog.base_url.replace(/\/$/, "")}/d/${slug}/`;
-                        navigator.clipboard?.writeText(url).catch(() => {});
+                        navigator.clipboard?.writeText(url).catch(() => { });
                         showToast("Đã copy link radadeal.pages.dev!");
                       }}
                       className="rounded-xl border border-zinc-200 py-2.5 text-xs font-bold text-zinc-700 hover:border-zinc-900"
@@ -1303,8 +1399,8 @@ export default function DealHub({ catalog }: Props) {
             </div>
             <div className="flex-1 space-y-3 overflow-y-auto p-5">
               {savedPromos.length === 0 &&
-              savedProducts.length === 0 &&
-              savedVouchers.length === 0 ? (
+                savedProducts.length === 0 &&
+                savedVouchers.length === 0 ? (
                 <div className="py-12 text-center text-sm text-zinc-500">
                   Chưa có deal nào được lưu. Bấm biểu tượng Bookmark trên bất kỳ deal nào để ghim
                   dùng sau!
@@ -1424,11 +1520,10 @@ export default function DealHub({ catalog }: Props) {
                       key={pct}
                       type="button"
                       onClick={() => setMinDiscount(pct)}
-                      className={`rounded-xl py-2.5 text-xs font-bold transition ${
-                        minDiscount === pct
+                      className={`rounded-xl py-2.5 text-xs font-bold transition ${minDiscount === pct
                           ? "bg-[#FF4D1C] text-white"
                           : "bg-zinc-100 text-zinc-700"
-                      }`}
+                        }`}
                     >
                       {pct === 0 ? "Tất cả" : `Giảm ≥ ${pct}%`}
                     </button>
@@ -1453,11 +1548,10 @@ export default function DealHub({ catalog }: Props) {
                       key={b.id}
                       type="button"
                       onClick={() => setPriceBucket(b.id)}
-                      className={`rounded-xl py-2.5 text-xs font-bold transition ${
-                        priceBucket === b.id
+                      className={`rounded-xl py-2.5 text-xs font-bold transition ${priceBucket === b.id
                           ? "bg-zinc-950 text-white"
                           : "bg-zinc-100 text-zinc-700"
-                      }`}
+                        }`}
                     >
                       {b.label}
                     </button>
@@ -1472,11 +1566,10 @@ export default function DealHub({ catalog }: Props) {
                 <button
                   type="button"
                   onClick={() => setOnlyOfficial((v) => !v)}
-                  className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-3 text-xs font-bold ${
-                    onlyOfficial
+                  className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-3 text-xs font-bold ${onlyOfficial
                       ? "border-zinc-950 bg-zinc-950 text-white"
                       : "border-zinc-200 bg-white text-zinc-700"
-                  }`}
+                    }`}
                 >
                   <span>Chỉ Official Store / Mall</span>
                   <ShieldCheck className="h-4 w-4 text-emerald-500" />
@@ -1484,11 +1577,10 @@ export default function DealHub({ catalog }: Props) {
                 <button
                   type="button"
                   onClick={() => setOnlyWithCode((v) => !v)}
-                  className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-3 text-xs font-bold ${
-                    onlyWithCode
+                  className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-3 text-xs font-bold ${onlyWithCode
                       ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
                       : "border-zinc-200 bg-white text-zinc-700"
-                  }`}
+                    }`}
                 >
                   <span>Chỉ mã có Code nhập tay</span>
                   <Ticket className="h-4 w-4" />

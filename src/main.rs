@@ -254,6 +254,13 @@ async fn main() -> Result<()> {
                 .fetch_products(None, Some("cellphones"), 12, &approved)
                 .await
                 .unwrap_or_default();
+            tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+            let concung_products = client
+                .fetch_products(Some("concung.com"), None, 8, &approved)
+                .await
+                .unwrap_or_default();
+            products.extend(concung_products);
+            tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
             let tiki_products = client
                 .fetch_products(Some("tiki.vn"), None, 8, &approved)
                 .await
