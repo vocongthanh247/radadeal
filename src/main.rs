@@ -92,7 +92,21 @@ enum Commands {
         out: String,
     },
 
-    /// Publish 1 fresh HD product deal directly from catalog.json (guaranteed live URL & crisp image)
+    /// Publish a single high-density Digest of the Top 3 best vouchers from catalog.json
+    /// (follows twitter/the-algorithm anti-spam / Digest vs Spam best practice)
+    PublishDigest {
+        /// Path to catalog.json
+        #[arg(short, long, default_value = "web/public/data/catalog.json")]
+        catalog: String,
+
+        /// Publishing target(s) (comma-separated, e.g. facebook,threads)
+        #[arg(short, long, value_enum, value_delimiter = ',', default_values_t = [PublishTarget::Facebook, PublishTarget::Threads])]
+        target: Vec<PublishTarget>,
+
+        /// Actually publish (without this flag, prints dry-run preview)
+        #[arg(long, default_value_t = false)]
+        publish: bool,
+    },
     PublishCatalog {
         /// Path to catalog.json
         #[arg(short, long, default_value = "web/public/data/catalog.json")]
@@ -325,6 +339,119 @@ async fn main() -> Result<()> {
                 vouchers.len(),
                 out
             );
+        }
+
+        Commands::PublishDigest {
+            catalog,
+            target,
+            publish,
+        } => {
+            let base_url = std::env::var("SITE_BASE_URL")
+                .unwrap_or_else(|_| "https://radadeal.pages.dev".to_string());
+            let raw = std::fs::read_to_string(&catalog)
+                .with_context(|| format!("Failed to read catalog file: {catalog}"))?;
+            let parsed: serde_json::Value =
+                serde_json::from_str(&raw).context("Failed to parse catalog.json")?;
+            let mut vouchers: Vec<accesstrade::CouponDeal> = serde_json::from_value(
+                parsed
+                    .get("vouchers")
+                    .cloned()
+                    .unwrap_or_else(|| serde_json::json!([])),
+            )
+            .context("Invalid vouchers array in catalog.json")?;
+
+            // Rank Official / copyable-code vouchers highest (Digest quality signal)
+            vouchers.sort_by(|a, b| {
+                let score = |v: &accesstrade::CouponDeal| -> i64 {
+                    let mut s = 0i64;
+                    let low = v.title.to_lowercase();
+                    if low.contains("official") || low.contains("mall") {
+                        s += 100;
+                    }
+                    if v.coupon_code.as_deref().is_some_and(|c| !c.is_empty()) {
+                        s += 80;
+                    }
+                    s
+                };
+                score(b).cmp(&score(a))
+            });
+
+            let top3: Vec<&accesstrade::CouponDeal> = vouchers.iter().take(3).collect();
+            if top3.is_empty() {
+                println!("No vouchers found in catalog.json for Digest.");
+                return Ok(());
+            }
+
+            let mut lines = vec!["Tổng hợp 3 mã giảm giá đáng dùng nhất chiều nay:".to_string()];
+            for (idx, v) in top3.iter().enumerate() {
+                let clean = if let Some(rest) = v.title.strip_prefix('[')
+                    && let Some(end) = rest.find(']')
+                {
+                    rest[end + 1..].trim_start_matches(['-', ':', ' ', '–']).trim()
+                } else {
+                    v.title.trim()
+                };
+                let code_part = v
+                    .coupon_code
+                    .as_deref()
+                    .filter(|c| !c.is_empty())
+                    .map(|c| format!(" (Mã: {c})"))
+                    .unwrap_or_default();
+                lines.push(format!("{}. {}: {}{}", idx + 1, v.shop_name, clean, code_part));
+            }
+            let body_text = lines.join("\n");
+
+            let digest_deal = accesstrade::CouponDeal {
+                id: format!("digest_{}", chrono::Utc::now().format("%Y%m%d")),
+                merchant: "radadeal".to_string(),
+                shop_name: "Rada Deal Digest".to_string(),
+                title: body_text,
+                content: String::new(),
+                coupon_code: None,
+                aff_link: format!("{}/", base_url.trim_end_matches('/')),
+                short_link: Some(format!("{}/", base_url.trim_end_matches('/'))),
+                // Text-only digest avoids blurry 150px shop logos on FB/Threads
+                image: None,
+                end_time: None,
+            };
+
+            if !publish {
+                println!("[DRY RUN — DIGEST FACEBOOK]\n{}", publisher::format_fb_caption(&digest_deal));
+                println!("\n[DRY RUN — DIGEST THREADS]\n{}", publisher::format_threads_post(&digest_deal));
+                return Ok(());
+            }
+
+            for t in &target {
+                match t {
+                    PublishTarget::Facebook => {
+                        let page_id = std::env::var("FB_PAGE_ID")
+                            .context("Missing FB_PAGE_ID in .env")?;
+                        let page_token = std::env::var("FB_PAGE_ACCESS_TOKEN")
+                            .context("Missing FB_PAGE_ACCESS_TOKEN in .env")?;
+                        match publisher::publish_facebook_page(&page_id, &page_token, &digest_deal)
+                            .await
+                        {
+                            Ok(id) => println!("✅ Published Digest to Facebook! Post ID: {id}"),
+                            Err(e) => eprintln!("⚠️ Facebook Digest failed: {e}"),
+                        }
+                    }
+                    PublishTarget::Threads => {
+                        let threads_id = std::env::var("THREADS_USER_ID")
+                            .context("Missing THREADS_USER_ID in .env")?;
+                        let threads_token = std::env::var("THREADS_ACCESS_TOKEN")
+                            .context("Missing THREADS_ACCESS_TOKEN in .env")?;
+                        match publisher::publish_threads(&threads_id, &threads_token, &digest_deal)
+                            .await
+                        {
+                            Ok(id) => println!("✅ Published Digest to Threads! Post ID: {id}"),
+                            Err(e) => eprintln!("⚠️ Threads Digest failed: {e}"),
+                        }
+                    }
+                    _ => {
+                        println!("ℹ️ Skipping {t:?} for text-only Voucher Digest.");
+                    }
+                }
+            }
         }
 
         Commands::PublishCatalog {
