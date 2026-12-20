@@ -8,7 +8,7 @@ export interface PinnedPromo {
   subtitle: string;
   ctaLabel: string;
   aff_link: string;
-  accent: "amber" | "orange" | "zinc" | "rose";
+  accent: "amber" | "orange" | "zinc" | "rose" | "emerald";
 }
 
 export const PINNED_PROMOS: PinnedPromo[] = [
@@ -62,5 +62,18 @@ export const PINNED_PROMOS: PinnedPromo[] = [
     aff_link:
       "https://fast.accesstrade.com.vn/deep_link/v6/5343932115220665411/5006861524131124430?sub4=radadeal&url_enc=aHR0cHM6Ly93d3cudmFzY2FyYS5jb20v",
     accent: "rose",
+  },
+  {
+    id: "thefaceshop-beauty-sale",
+    brand: "THEFACESHOP",
+    category: "fashion",
+    categoryLabel: "Mỹ phẩm · Làm đẹp",
+    badge: "CHÍNH HÃNG",
+    title: "Ưu đãi mỹ phẩm thiên nhiên & chăm sóc da THEFACESHOP",
+    subtitle: "Hàng chính hãng Hàn Quốc · Nhiều combo quà tặng hấp dẫn",
+    ctaLabel: "Săn ưu đãi ngay",
+    aff_link:
+      "https://fast.accesstrade.com.vn/deep_link/v6/5343932115220665411/4679977611385258995?sub4=radadeal&url_enc=aHR0cHM6Ly90aGVmYWNlc2hvcC5jb20udm4v",
+    accent: "emerald",
   },
 ];

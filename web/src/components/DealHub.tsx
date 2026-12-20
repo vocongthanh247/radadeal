@@ -33,7 +33,7 @@ interface Props {
   catalog: CatalogData;
 }
 
-type CategoryTab = "all" | "fnb" | "tech" | "vouchers";
+type CategoryTab = "all" | "fnb" | "tech" | "fashion" | "vouchers";
 type VoucherFilter = "all" | "shopee" | "tikivn" | "official";
 type DiscountBucket = 0 | 15 | 30 | 50;
 type PriceBucket = "all" | "under300k" | "300k-1m" | "over1m";
@@ -145,6 +145,7 @@ export default function DealHub({ catalog }: Props) {
     return PINNED_PROMOS.filter((item) => {
       if (category === "fnb" && item.category !== "fnb") return false;
       if (category === "tech" && item.category !== "tech") return false;
+      if (category === "fashion" && item.category !== "fashion") return false;
       if (category === "vouchers") return false;
       if (!q) return true;
       return (
@@ -523,6 +524,7 @@ export default function DealHub({ catalog }: Props) {
               { id: "all", label: "Tất cả", count: PINNED_PROMOS.length + filteredProducts.length + filteredVouchers.length, icon: Sparkles },
               { id: "fnb", label: "Ăn uống · F&B", count: PINNED_PROMOS.filter((x) => x.category === "fnb").length, icon: Coffee },
               { id: "tech", label: "Công nghệ", count: filteredProducts.length + PINNED_PROMOS.filter((x) => x.category === "tech").length, icon: Laptop },
+              { id: "fashion", label: "Làm đẹp · Thời trang", count: PINNED_PROMOS.filter((x) => x.category === "fashion").length, icon: Tag },
               { id: "vouchers", label: "Mã giảm giá", count: filteredVouchers.length, icon: Ticket },
             ].map((t) => {
               const Icon = t.icon;
@@ -749,7 +751,14 @@ export default function DealHub({ catalog }: Props) {
                             btn: "bg-rose-600 hover:bg-rose-700",
                             label: "text-rose-700",
                           }
-                        : {
+                        : promo.accent === "emerald"
+                          ? {
+                              card: "border-emerald-200/80 from-[#F2FDF7] via-white to-[#DCFCE7] hover:border-emerald-300",
+                              iconBg: "bg-emerald-600",
+                              btn: "bg-emerald-600 hover:bg-emerald-700",
+                              label: "text-emerald-700",
+                            }
+                          : {
                             card: "border-amber-200/80 from-[#FFFBF5] via-white to-[#FFF4E6] hover:border-amber-300",
                             iconBg: "bg-[#B22830]",
                             btn: "bg-[#B22830] hover:bg-[#8E1E24]",
