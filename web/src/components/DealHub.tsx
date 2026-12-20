@@ -427,8 +427,21 @@ export default function DealHub({ catalog }: Props) {
         clear: () => setVoucherFilter("all"),
       });
     }
+    if (productMerchant !== "all") {
+      const mLabels: Record<ProductMerchantFilter, string> = {
+        all: "",
+        cellphones: "Cửa hàng: CellphoneS",
+        concung: "Cửa hàng: Con Cưng",
+        tiki: "Cửa hàng: Tiki",
+      };
+      chips.push({
+        key: "merchant",
+        label: mLabels[productMerchant],
+        clear: () => setProductMerchant("all"),
+      });
+    }
     return chips;
-  }, [minDiscount, priceBucket, onlyOfficial, onlyWithCode, voucherFilter]);
+  }, [minDiscount, priceBucket, onlyOfficial, onlyWithCode, voucherFilter, productMerchant]);
 
   const resetAllFilters = () => {
     setQuery("");
@@ -954,9 +967,24 @@ export default function DealHub({ catalog }: Props) {
                   {([0, 15, 30, 50] as DiscountBucket[]).map((pct) => {
                     const active = minDiscount === pct;
                     const count =
-                      pct === 0
-                        ? catalog.products.length
-                        : catalog.products.filter((p) => p.discount_pct >= pct).length;
+                      category === "vouchers"
+                        ? pct === 0
+                          ? enrichedVouchers.length
+                          : enrichedVouchers.filter(
+                            ({ meta }) => meta.discountPct !== null && meta.discountPct >= pct
+                          ).length
+                        : category === "tech" || category === "mom_baby"
+                          ? catalog.products.filter(
+                            (p) =>
+                              getProductCategory(p) === category &&
+                              (pct === 0 || p.discount_pct >= pct)
+                          ).length
+                          : (pct === 0
+                            ? catalog.products.length + enrichedVouchers.length
+                            : catalog.products.filter((p) => p.discount_pct >= pct).length +
+                              enrichedVouchers.filter(
+                                ({ meta }) => meta.discountPct !== null && meta.discountPct >= pct
+                              ).length);
                     return (
                       <button
                         key={pct}
