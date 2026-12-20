@@ -36,6 +36,11 @@ import {
   shortDate,
   voucherSlug,
 } from "@/lib/format";
+import {
+  pickFeaturedProduct,
+  rankProductsDiversified,
+  scoreVoucherEntry,
+} from "@/lib/ranking";
 
 interface Props {
   catalog: CatalogData;
@@ -304,7 +309,7 @@ export default function DealHub({ catalog }: Props) {
     if (sortMode === "price-asc") {
       return [...list].sort((a, b) => a.sale_price - b.sale_price);
     }
-    return list;
+    return rankProductsDiversified(list);
   }, [catalog.products, q, sortMode, minDiscount, priceBucket, onlyWithCode]);
 
   const filteredProducts = useMemo(() => {
@@ -368,7 +373,9 @@ export default function DealHub({ catalog }: Props) {
         (a.voucher.end_time || "9999").localeCompare(b.voucher.end_time || "9999")
       );
     }
-    return list;
+    return [...list].sort(
+      (a, b) => scoreVoucherEntry(b.voucher, b.meta) - scoreVoucherEntry(a.voucher, a.meta)
+    );
   }, [baseFilteredVouchers, voucherFilter, sortMode]);
 
   const activeFilterChips = useMemo(() => {
@@ -434,12 +441,10 @@ export default function DealHub({ catalog }: Props) {
     setOnlyWithCode(false);
   };
 
-  const featuredProduct: ProductDeal | undefined = useMemo(() => {
-    if (!catalog.products.length) return undefined;
-    return [...catalog.products].sort(
-      (a, b) => b.price - b.sale_price - (a.price - a.sale_price)
-    )[0];
-  }, [catalog.products]);
+  const featuredProduct: ProductDeal | undefined = useMemo(
+    () => pickFeaturedProduct(catalog.products),
+    [catalog.products]
+  );
 
   const savedPromos = PINNED_PROMOS.filter((item) => savedIds.includes(`f:${item.id}`));
   const savedProducts = catalog.products.filter((p) => savedIds.includes(`p:${p.id}`));
@@ -582,8 +587,8 @@ export default function DealHub({ catalog }: Props) {
                         setQuery(kw);
                       }}
                       className={`rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold transition ${query.toLowerCase() === kw.toLowerCase()
-                          ? "border-zinc-950 bg-zinc-950 text-white"
-                          : "border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-zinc-900 hover:bg-white hover:text-zinc-950"
+                        ? "border-zinc-950 bg-zinc-950 text-white"
+                        : "border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-zinc-900 hover:bg-white hover:text-zinc-950"
                         }`}
                     >
                       {kw}
@@ -638,8 +643,8 @@ export default function DealHub({ catalog }: Props) {
                     <span
                       key={slot}
                       className={`shrink-0 rounded-lg px-2.5 py-1 font-display text-[11px] font-bold transition ${isNext
-                          ? "bg-[#FF4D1C] text-white shadow-xs"
-                          : "bg-white/5 text-zinc-400"
+                        ? "bg-[#FF4D1C] text-white shadow-xs"
+                        : "bg-white/5 text-zinc-400"
                         }`}
                     >
                       {slot}H{isNext ? " · Sắp mở" : ""}
@@ -708,8 +713,8 @@ export default function DealHub({ catalog }: Props) {
                   type="button"
                   onClick={() => toggleSave(`p:${featuredProduct.id}`)}
                   className={`flex h-11 w-11 items-center justify-center rounded-xl border transition ${savedIds.includes(`p:${featuredProduct.id}`)
-                      ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
-                      : "border-zinc-200 bg-white text-zinc-500 hover:border-zinc-900 hover:text-zinc-950"
+                    ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
+                    : "border-zinc-200 bg-white text-zinc-500 hover:border-zinc-900 hover:text-zinc-950"
                     }`}
                   aria-label="Lưu deal nổi bật"
                 >
@@ -780,8 +785,8 @@ export default function DealHub({ catalog }: Props) {
                   type="button"
                   onClick={() => handleCategoryChange(t.id as CategoryTab)}
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-bold transition ${active
-                      ? "bg-white text-zinc-950 shadow-xs"
-                      : "text-zinc-500 hover:text-zinc-900"
+                    ? "bg-white text-zinc-950 shadow-xs"
+                    : "text-zinc-500 hover:text-zinc-900"
                     }`}
                 >
                   <Icon className={`h-4 w-4 ${active ? "text-[#FF4D1C]" : "text-zinc-400"}`} />
@@ -845,8 +850,8 @@ export default function DealHub({ catalog }: Props) {
                       type="button"
                       onClick={() => setMinDiscount(pct)}
                       className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${minDiscount === pct
-                          ? "bg-[#FF4D1C] text-white"
-                          : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-950"
+                        ? "bg-[#FF4D1C] text-white"
+                        : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-950"
                         }`}
                     >
                       {pct === 0 ? "Tất cả" : `≥ ${pct}%`}
@@ -880,8 +885,8 @@ export default function DealHub({ catalog }: Props) {
                             if (b.id !== "all") setOnlyWithCode(false);
                           }}
                           className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${priceBucket === b.id
-                              ? "bg-zinc-950 text-white"
-                              : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-950"
+                            ? "bg-zinc-950 text-white"
+                            : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-950"
                             }`}
                         >
                           {b.label}
@@ -901,8 +906,8 @@ export default function DealHub({ catalog }: Props) {
                       type="button"
                       onClick={() => setOnlyOfficial((v) => !v)}
                       className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${onlyOfficial
-                          ? "border-zinc-950 bg-zinc-950 text-white"
-                          : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-900"
+                        ? "border-zinc-950 bg-zinc-950 text-white"
+                        : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-900"
                         }`}
                     >
                       <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
@@ -918,8 +923,8 @@ export default function DealHub({ catalog }: Props) {
                         });
                       }}
                       className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${onlyWithCode
-                          ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
-                          : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-900"
+                        ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
+                        : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-900"
                         }`}
                     >
                       <Ticket className="h-3.5 w-3.5" />
@@ -1093,8 +1098,8 @@ export default function DealHub({ catalog }: Props) {
                           onClick={() => toggleSave(`f:${promo.id}`)}
                           aria-label="Lưu ưu đãi"
                           className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition ${saved
-                              ? "bg-[#FFF1EC] text-[#FF4D1C]"
-                              : "text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900"
+                            ? "bg-[#FFF1EC] text-[#FF4D1C]"
+                            : "text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900"
                             }`}
                         >
                           <Bookmark className={`h-3.5 w-3.5 ${saved ? "fill-[#FF4D1C]" : ""}`} />
@@ -1229,8 +1234,8 @@ export default function DealHub({ catalog }: Props) {
                           onClick={() => toggleSave(`f:${promo.id}`)}
                           aria-label="Lưu ưu đãi"
                           className={`flex h-9 w-9 items-center justify-center rounded-xl border transition ${saved
-                              ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
-                              : "border-zinc-200 bg-white text-zinc-400 hover:border-zinc-900 hover:text-zinc-950"
+                            ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
+                            : "border-zinc-200 bg-white text-zinc-400 hover:border-zinc-900 hover:text-zinc-950"
                             }`}
                         >
                           <Bookmark className={`h-4 w-4 ${saved ? "fill-[#FF4D1C]" : ""}`} />
@@ -1295,8 +1300,8 @@ export default function DealHub({ catalog }: Props) {
                         type="button"
                         onClick={() => setProductMerchant(m.id)}
                         className={`rounded-full px-3 py-1 text-xs font-bold transition ${productMerchant === m.id
-                            ? "bg-zinc-950 text-white"
-                            : "border border-zinc-200 bg-white text-zinc-600 hover:border-zinc-900 hover:text-zinc-950"
+                          ? "bg-zinc-950 text-white"
+                          : "border border-zinc-200 bg-white text-zinc-600 hover:border-zinc-900 hover:text-zinc-950"
                           }`}
                       >
                         {m.label} <span className="opacity-65">({m.count})</span>
@@ -1343,8 +1348,8 @@ export default function DealHub({ catalog }: Props) {
                         onClick={() => toggleSave(`p:${p.id}`)}
                         aria-label="Lưu sản phẩm"
                         className={`absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full border transition ${saved
-                            ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
-                            : "border-zinc-200 bg-white/90 text-zinc-400 hover:text-zinc-900"
+                          ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
+                          : "border-zinc-200 bg-white/90 text-zinc-400 hover:text-zinc-900"
                           }`}
                       >
                         <Bookmark className={`h-3.5 w-3.5 ${saved ? "fill-[#FF4D1C]" : ""}`} />
@@ -1414,8 +1419,8 @@ export default function DealHub({ catalog }: Props) {
                     type="button"
                     onClick={() => setVoucherFilter(f.id as VoucherFilter)}
                     className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${voucherFilter === f.id
-                        ? "bg-zinc-950 text-white"
-                        : "border border-zinc-200 bg-white text-zinc-600 hover:border-zinc-900 hover:text-zinc-950"
+                      ? "bg-zinc-950 text-white"
+                      : "border border-zinc-200 bg-white text-zinc-600 hover:border-zinc-900 hover:text-zinc-950"
                       }`}
                   >
                     {f.label} <span className="opacity-65">({f.count})</span>
@@ -1456,8 +1461,8 @@ export default function DealHub({ catalog }: Props) {
                       {/* Left Ticket Stub */}
                       <div
                         className={`relative flex w-28 shrink-0 flex-col items-center justify-center gap-1.5 border-r-2 border-dashed border-white/40 px-2.5 py-4 text-center text-white sm:w-32 ${isTiki
-                            ? "bg-gradient-to-br from-[#0B74E5] to-[#2596FF]"
-                            : "bg-gradient-to-br from-[#EE4D2D] to-[#FF6A33]"
+                          ? "bg-gradient-to-br from-[#0B74E5] to-[#2596FF]"
+                          : "bg-gradient-to-br from-[#EE4D2D] to-[#FF6A33]"
                           }`}
                       >
                         {voucher.image ? (
@@ -1502,8 +1507,8 @@ export default function DealHub({ catalog }: Props) {
                             }}
                             aria-label="Lưu mã"
                             className={`shrink-0 rounded-lg p-1.5 transition ${saved
-                                ? "bg-[#FFF1EC] text-[#FF4D1C]"
-                                : "text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900"
+                              ? "bg-[#FFF1EC] text-[#FF4D1C]"
+                              : "text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900"
                               }`}
                           >
                             <Bookmark
@@ -1531,8 +1536,8 @@ export default function DealHub({ catalog }: Props) {
                                 copyCode(voucher.coupon_code!, voucher.id);
                               }}
                               className={`flex min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border border-dashed px-3 py-2 text-xs font-bold transition ${isCopied
-                                  ? "border-emerald-500 bg-emerald-50 text-emerald-700"
-                                  : "border-zinc-300 bg-zinc-50 text-zinc-900 hover:border-[#FF4D1C] hover:bg-[#FFF1EC]"
+                                ? "border-emerald-500 bg-emerald-50 text-emerald-700"
+                                : "border-zinc-300 bg-zinc-50 text-zinc-900 hover:border-[#FF4D1C] hover:bg-[#FFF1EC]"
                                 }`}
                             >
                               <code className="truncate font-display text-[13px] font-extrabold">
@@ -2010,8 +2015,8 @@ export default function DealHub({ catalog }: Props) {
                       type="button"
                       onClick={() => setMinDiscount(pct)}
                       className={`rounded-xl py-2.5 text-xs font-bold transition ${minDiscount === pct
-                          ? "bg-[#FF4D1C] text-white"
-                          : "bg-zinc-100 text-zinc-700"
+                        ? "bg-[#FF4D1C] text-white"
+                        : "bg-zinc-100 text-zinc-700"
                         }`}
                     >
                       {pct === 0 ? "Tất cả" : `Giảm ≥ ${pct}%`}
@@ -2038,8 +2043,8 @@ export default function DealHub({ catalog }: Props) {
                       type="button"
                       onClick={() => setPriceBucket(b.id)}
                       className={`rounded-xl py-2.5 text-xs font-bold transition ${priceBucket === b.id
-                          ? "bg-zinc-950 text-white"
-                          : "bg-zinc-100 text-zinc-700"
+                        ? "bg-zinc-950 text-white"
+                        : "bg-zinc-100 text-zinc-700"
                         }`}
                     >
                       {b.label}
@@ -2056,8 +2061,8 @@ export default function DealHub({ catalog }: Props) {
                   type="button"
                   onClick={() => setOnlyOfficial((v) => !v)}
                   className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-3 text-xs font-bold ${onlyOfficial
-                      ? "border-zinc-950 bg-zinc-950 text-white"
-                      : "border-zinc-200 bg-white text-zinc-700"
+                    ? "border-zinc-950 bg-zinc-950 text-white"
+                    : "border-zinc-200 bg-white text-zinc-700"
                     }`}
                 >
                   <span>Chỉ Official Store / Mall</span>
@@ -2067,8 +2072,8 @@ export default function DealHub({ catalog }: Props) {
                   type="button"
                   onClick={() => setOnlyWithCode((v) => !v)}
                   className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-3 text-xs font-bold ${onlyWithCode
-                      ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
-                      : "border-zinc-200 bg-white text-zinc-700"
+                    ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
+                    : "border-zinc-200 bg-white text-zinc-700"
                     }`}
                 >
                   <span>Chỉ mã có Code nhập tay</span>
