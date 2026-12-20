@@ -31,24 +31,25 @@ pub fn format_post(deal: &CouponDeal) -> String {
 }
 
 /// Format Facebook main post caption WITHOUT external link (avoids reach penalty).
+/// Uses a natural hook, clean scannable details, and an engagement question.
 pub fn format_fb_caption(deal: &CouponDeal) -> String {
     let mut lines = vec![
-        format!("📡 RADA DEAL BẮT ĐƯỢC MÃ NGON [{}]", deal.merchant.to_uppercase()),
+        format!("Deal thật hôm nay bên {}: {}", deal.shop_name, deal.title),
         String::new(),
-        format!("🔥 {}", deal.title),
     ];
 
     if let Some(code) = &deal.coupon_code {
-        lines.push(format!("🎟 Nhập mã: {code}"));
+        lines.push(format!("Mã giảm: {code}"));
     }
 
     if let Some(end) = &deal.end_time {
-        lines.push(format!("⏳ Hạn dùng đến: {end}"));
+        let short_end = end.get(..10).unwrap_or(end);
+        lines.push(format!("Hạn dùng: {short_end}"));
     }
 
     lines.push(String::new());
-    lines.push("👇 Link áp mã & danh sách sản phẩm chính hãng mình để ngay dưới BÌNH LUẬN ĐẦU TIÊN nhé!".to_string());
-    lines.push("#RadaDeal #SanSale #MaGiamGia #Shopee".to_string());
+    lines.push("Mọi người hay mua bên này không? Link xem chi tiết mình ghim ở bình luận đầu tiên nha 👇".to_string());
+    lines.push("#radadeal #sandeal #tietkiem".to_string());
 
     lines.join("\n")
 }
@@ -150,25 +151,25 @@ pub async fn publish_facebook_page(
     Ok(post_id)
 }
 
-/// Format an Instagram feed caption (directs users to Bio link radadeal.pages.dev).
+/// Format an Instagram feed caption (Save-friendly, directs users to Bio link radadeal.pages.dev).
 pub fn format_ig_caption(deal: &CouponDeal) -> String {
     let mut lines = vec![
-        format!("📡 RADA DEAL • {}", deal.shop_name),
+        format!("{} đang có ưu đãi thật: {}", deal.shop_name, deal.title),
         String::new(),
-        format!("🔥 {}", deal.title),
     ];
 
     if let Some(code) = &deal.coupon_code {
-        lines.push(format!("🎟 Mã giảm giá: {code}"));
+        lines.push(format!("Mã giảm: {code}"));
     }
 
     if let Some(end) = &deal.end_time {
-        lines.push(format!("⏳ Hạn dùng đến: {end}"));
+        let short_end = end.get(..10).unwrap_or(end);
+        lines.push(format!("Hạn dùng: {short_end}"));
     }
 
     lines.push(String::new());
-    lines.push("👉 Link săn deal & copy mã 1 chạm để sẵn ở Bio (radadeal.pages.dev)!".to_string());
-    lines.push("#RadaDeal #SanSale #MaGiamGia #Shopee #DealNgon".to_string());
+    lines.push("Lưu lại dùng sau kẻo hết suất — link chính hãng mình để sẵn ở Bio nha.".to_string());
+    lines.push("#radadeal #sandeal #tietkiem #magiamgia".to_string());
 
     lines.join("\n")
 }
@@ -362,13 +363,13 @@ pub async fn publish_threads(
     Ok(post_id)
 }
 
-/// Format a TikTok Photo Draft title/caption.
+/// Format a TikTok Photo Draft title/caption (hook-first, clean Bio CTA).
 pub fn format_tiktok_caption(deal: &CouponDeal) -> String {
-    let mut parts = vec![format!("{} — {}", deal.shop_name, deal.title)];
+    let mut parts = vec![format!("Deal thật {} — {}", deal.shop_name, deal.title)];
     if let Some(code) = &deal.coupon_code {
         parts.push(format!("Mã: {code}"));
     }
-    parts.push("Link gom sẵn ở Bio (radadeal.pages.dev) #RadaDeal #SanSale #Shopee".to_string());
+    parts.push("Link gom sẵn ở Bio · #radadeal #sandeal #tietkiem".to_string());
     parts.join(" | ")
 }
 
