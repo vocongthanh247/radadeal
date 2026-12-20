@@ -6,9 +6,11 @@ import {
   Bookmark,
   Check,
   Clock,
+  Coffee,
   Copy,
   ExternalLink,
   Flame,
+  Laptop,
   Search,
   ShieldCheck,
   SlidersHorizontal,
@@ -18,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import type { CatalogData, ProductDeal, VoucherDeal } from "@/types/deal";
+import { PINNED_PROMOS } from "@/data/pinned";
 import {
   cleanVoucherTitle,
   formatVnd,
@@ -30,14 +33,14 @@ interface Props {
   catalog: CatalogData;
 }
 
-type SectionTab = "all" | "products" | "vouchers";
+type CategoryTab = "all" | "fnb" | "tech" | "vouchers";
 type VoucherFilter = "all" | "shopee" | "tikivn" | "official";
 type SortMode = "featured" | "discount" | "expiry";
 
 const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH || "";
 
 export default function DealHub({ catalog }: Props) {
-  const [section, setSection] = useState<SectionTab>("all");
+  const [category, setCategory] = useState<CategoryTab>("all");
   const [query, setQuery] = useState("");
   const [voucherFilter, setVoucherFilter] = useState<VoucherFilter>("all");
   const [sortMode, setSortMode] = useState<SortMode>("featured");
@@ -123,12 +126,24 @@ export default function DealHub({ catalog }: Props) {
       navigator.clipboard?.writeText(code).catch(() => {});
       showToast(`Đã copy mã ${code} — Đang mở sàn...`);
     } else {
-      showToast("Đang mở sàn chính hãng...");
+      showToast("Đang mở ưu đãi chính hãng...");
     }
     setTimeout(() => window.open(url, "_blank", "noopener,noreferrer"), 260);
   };
 
   const q = query.trim().toLowerCase();
+
+  const filteredPromos = useMemo(() => {
+    return PINNED_PROMOS.filter((item) => {
+      if (!q) return true;
+      return (
+        item.brand.toLowerCase().includes(q) ||
+        item.title.toLowerCase().includes(q) ||
+        item.subtitle.toLowerCase().includes(q) ||
+        item.categoryLabel.toLowerCase().includes(q)
+      );
+    });
+  }, [q]);
 
   const filteredProducts = useMemo(() => {
     const list = catalog.products.filter((p) => {
@@ -184,6 +199,7 @@ export default function DealHub({ catalog }: Props) {
     )[0];
   }, [catalog.products]);
 
+  const savedPromos = PINNED_PROMOS.filter((item) => savedIds.includes(`f:${item.id}`));
   const savedProducts = catalog.products.filter((p) => savedIds.includes(`p:${p.id}`));
   const savedVouchers = enrichedVouchers.filter(({ voucher }) =>
     savedIds.includes(`v:${voucher.id}`)
@@ -196,6 +212,16 @@ export default function DealHub({ catalog }: Props) {
     (v) => v.merchant.toLowerCase() === "tikivn"
   ).length;
   const officialCount = enrichedVouchers.filter((x) => x.meta.isOfficial).length;
+
+  const totalCount =
+    filteredPromos.length + filteredProducts.length + filteredVouchers.length;
+
+  const showFnb = (category === "all" || category === "fnb") && filteredPromos.length > 0;
+  const showTech = (category === "all" || category === "tech") && filteredProducts.length > 0;
+  const showVouchers = category === "all" || category === "vouchers";
+
+  const hasAnyVisible =
+    showFnb || showTech || (showVouchers && filteredVouchers.length > 0);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -226,7 +252,7 @@ export default function DealHub({ catalog }: Props) {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm sản phẩm, shop, mã giảm giá..."
+              placeholder="Tìm Highlands, CellphoneS, mã giảm giá..."
               className="w-full rounded-xl border border-zinc-200 bg-zinc-50 py-2 pl-10 pr-14 text-sm text-zinc-900 placeholder:text-zinc-400 transition focus:border-zinc-900 focus:bg-white focus:outline-none focus:ring-4 focus:ring-zinc-900/5"
             />
             <kbd className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-zinc-200 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-zinc-400">
@@ -267,8 +293,7 @@ export default function DealHub({ catalog }: Props) {
             <div>
               <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200/70">
                 <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                Radar đang quét · {catalog.products.length} deal sản phẩm &amp;{" "}
-                {catalog.vouchers.length} mã giảm giá
+                Đang mở {totalCount} ưu đãi · Ăn uống, Công nghệ &amp; Sàn TMĐT
               </div>
 
               <h1 className="font-display mt-4 text-3xl font-extrabold tracking-tight text-zinc-950 sm:text-4xl lg:text-[42px] lg:leading-[1.12]">
@@ -277,8 +302,8 @@ export default function DealHub({ catalog }: Props) {
               </h1>
 
               <p className="mt-3 max-w-xl text-sm leading-relaxed text-zinc-600 sm:text-[15px]">
-                Tự động lọc sản phẩm giảm giá sâu và mã voucher chính hãng từ Shopee, Tiki.
-                Không sale ảo, không link chuyển hướng đợi quảng cáo.
+                Tổng hợp ưu đãi Highlands Coffee, deal công nghệ CellphoneS và mã giảm giá
+                chính hãng. Lọc nhanh theo danh mục, không quảng cáo rác.
               </p>
 
               {/* Mobile Search */}
@@ -288,7 +313,7 @@ export default function DealHub({ catalog }: Props) {
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Tìm sản phẩm, shop, mã giảm giá..."
+                  placeholder="Tìm Highlands, CellphoneS, mã giảm giá..."
                   className="w-full rounded-xl border border-zinc-200 bg-zinc-50 py-2.5 pl-10 pr-4 text-sm text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none"
                 />
               </div>
@@ -305,7 +330,7 @@ export default function DealHub({ catalog }: Props) {
                     Khung giờ tung mã kế tiếp
                   </div>
                   <div className="font-display text-sm font-bold text-white">
-                    Khung {countdown.slot}:00 · Shopee &amp; Tiki
+                    Khung {countdown.slot}:00 · Deal Hot Trong Ngày
                   </div>
                 </div>
               </div>
@@ -402,30 +427,36 @@ export default function DealHub({ catalog }: Props) {
           )}
         </section>
 
-        {/* Global Section Switcher + Sort */}
+        {/* Unified Category Filter Bar */}
         <section className="mt-8 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-4">
-          <div className="flex items-center gap-1.5 rounded-2xl bg-zinc-100 p-1">
+          <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-zinc-100 p-1">
             {[
-              { id: "all", label: "Tất cả", count: filteredProducts.length + filteredVouchers.length },
-              { id: "products", label: "Deal Sản Phẩm", count: filteredProducts.length },
-              { id: "vouchers", label: "Kho Mã Giảm Giá", count: filteredVouchers.length },
-            ].map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setSection(t.id as SectionTab)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-bold transition ${
-                  section === t.id
-                    ? "bg-white text-zinc-950 shadow-xs"
-                    : "text-zinc-500 hover:text-zinc-900"
-                }`}
-              >
-                <span>{t.label}</span>
-                <span className="tabular-nums rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-bold text-zinc-600">
-                  {t.count}
-                </span>
-              </button>
-            ))}
+              { id: "all", label: "Tất cả", count: totalCount, icon: Sparkles },
+              { id: "fnb", label: "Ăn uống · F&B", count: filteredPromos.length, icon: Coffee },
+              { id: "tech", label: "Công nghệ", count: filteredProducts.length, icon: Laptop },
+              { id: "vouchers", label: "Mã giảm giá", count: filteredVouchers.length, icon: Ticket },
+            ].map((t) => {
+              const Icon = t.icon;
+              const active = category === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setCategory(t.id as CategoryTab)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-bold transition ${
+                    active
+                      ? "bg-white text-zinc-950 shadow-xs"
+                      : "text-zinc-500 hover:text-zinc-900"
+                  }`}
+                >
+                  <Icon className={`h-4 w-4 ${active ? "text-[#FF4D1C]" : "text-zinc-400"}`} />
+                  <span>{t.label}</span>
+                  <span className="tabular-nums rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-bold text-zinc-600">
+                    {t.count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           <div className="flex items-center gap-2">
@@ -443,14 +474,110 @@ export default function DealHub({ catalog }: Props) {
           </div>
         </section>
 
-        {/* SECTION 1: REAL DISCOUNTED PRODUCTS */}
-        {(section === "all" || section === "products") && filteredProducts.length > 0 && (
+        {/* Global Empty State */}
+        {!hasAnyVisible && (
+          <div className="mt-8 rounded-3xl border border-zinc-200 bg-white px-6 py-14 text-center">
+            <p className="font-display text-base font-bold text-zinc-900">
+              Không tìm thấy ưu đãi khớp từ khóa &ldquo;{query}&rdquo;
+            </p>
+            <p className="mt-1 text-sm text-zinc-500">
+              Thử xóa bộ lọc hoặc tìm từ khóa khác như Highlands, Samsung, Official...
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setQuery("");
+                setCategory("all");
+                setVoucherFilter("all");
+              }}
+              className="mt-4 rounded-full bg-zinc-950 px-5 py-2.5 text-xs font-bold text-white"
+            >
+              Xem tất cả ưu đãi
+            </button>
+          </div>
+        )}
+
+        {/* SECTION 1: F&B & INSTANT REDEEM PROMOS (Highlands Coffee, etc.) */}
+        {showFnb && (
           <section className="mt-8">
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Coffee className="h-5 w-5 text-amber-700" />
+                <h2 className="font-display text-xl font-extrabold tracking-tight text-zinc-950">
+                  Ưu đãi Ăn uống &amp; Nhận mã tức thì
+                </h2>
+              </div>
+              <span className="text-xs font-semibold text-zinc-500">
+                Nhận miễn phí · Dùng ngay tại quầy
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {filteredPromos.map((promo) => {
+                const saved = savedIds.includes(`f:${promo.id}`);
+                return (
+                  <article
+                    key={promo.id}
+                    className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-amber-200/80 bg-gradient-to-br from-[#FFFBF5] via-white to-[#FFF4E6] p-5 shadow-xs transition duration-200 hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md sm:flex-row sm:items-center sm:gap-5"
+                  >
+                    <div className="flex items-start gap-4">
+                      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#B22830] text-white shadow-sm">
+                        <Coffee className="h-7 w-7" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-md bg-[#B22830] px-2 py-0.5 font-display text-[10.5px] font-extrabold tracking-wide text-white">
+                            {promo.badge}
+                          </span>
+                          <span className="text-xs font-bold text-amber-800">
+                            {promo.brand} · {promo.categoryLabel}
+                          </span>
+                        </div>
+                        <h3 className="font-display mt-1.5 text-base font-extrabold leading-snug text-zinc-950">
+                          {promo.title}
+                        </h3>
+                        <p className="mt-1 text-xs font-medium text-zinc-600">{promo.subtitle}</p>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 flex shrink-0 items-center gap-2 sm:mt-0">
+                      <a
+                        href={promo.aff_link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#B22830] px-4 py-2.5 font-display text-xs font-bold text-white shadow-xs transition hover:bg-[#8E1E24] sm:flex-initial"
+                      >
+                        <span>{promo.ctaLabel}</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => toggleSave(`f:${promo.id}`)}
+                        aria-label="Lưu ưu đãi"
+                        className={`flex h-9 w-9 items-center justify-center rounded-xl border transition ${
+                          saved
+                            ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
+                            : "border-zinc-200 bg-white text-zinc-400 hover:border-zinc-900 hover:text-zinc-950"
+                        }`}
+                      >
+                        <Bookmark className={`h-4 w-4 ${saved ? "fill-[#FF4D1C]" : ""}`} />
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* SECTION 2: REAL DISCOUNTED TECH PRODUCTS */}
+        {showTech && (
+          <section className="mt-10">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Tag className="h-5 w-5 text-[#FF4D1C]" />
                 <h2 className="font-display text-xl font-extrabold tracking-tight text-zinc-950">
-                  Sản phẩm đang giảm giá thật
+                  Deal công nghệ đang giảm giá thật
                 </h2>
               </div>
               <span className="text-xs font-semibold text-zinc-500">
@@ -462,6 +589,7 @@ export default function DealHub({ catalog }: Props) {
               {filteredProducts.map((p) => {
                 const saved = savedIds.includes(`p:${p.id}`);
                 const savedAmount = p.price - p.sale_price;
+                const isCellphones = p.merchant.toLowerCase().includes("cellphones");
                 return (
                   <article
                     key={p.id}
@@ -494,14 +622,10 @@ export default function DealHub({ catalog }: Props) {
                     <div className="flex flex-1 flex-col border-t border-zinc-100 p-4">
                       <span
                         className={`text-[11px] font-bold uppercase tracking-wide ${
-                          p.merchant.toLowerCase().includes("cellphones")
-                            ? "text-red-600"
-                            : "text-blue-600"
+                          isCellphones ? "text-red-600" : "text-blue-600"
                         }`}
                       >
-                        {p.merchant.toLowerCase().includes("cellphones")
-                          ? "CellphoneS"
-                          : "Tiki Trading"}
+                        {isCellphones ? "CellphoneS" : "Tiki Trading"}
                       </span>
                       <h3 className="mt-1 line-clamp-2 flex-1 text-sm font-semibold leading-snug text-zinc-900">
                         {p.name}
@@ -538,8 +662,8 @@ export default function DealHub({ catalog }: Props) {
           </section>
         )}
 
-        {/* SECTION 2: VOUCHERS & COUPONS */}
-        {(section === "all" || section === "vouchers") && (
+        {/* SECTION 3: VOUCHERS & COUPONS */}
+        {showVouchers && (
           <section className="mt-12">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
@@ -744,7 +868,11 @@ export default function DealHub({ catalog }: Props) {
       <footer className="mt-16 border-t border-zinc-200 bg-white py-8">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 text-xs text-zinc-500 sm:flex-row sm:px-6">
           <div className="flex items-center gap-2">
-            <img src={`${BASE_PATH}/assets/avatar.jpg`} alt="Rada Deal" className="h-6 w-6 rounded-md" />
+            <img
+              src={`${BASE_PATH}/assets/avatar.jpg`}
+              alt="Rada Deal"
+              className="h-6 w-6 rounded-md"
+            />
             <span className="font-display font-bold text-zinc-900">Rada Deal</span>
             <span>· Săn deal giảm thật mỗi ngày — Không sale ảo.</span>
           </div>
@@ -915,13 +1043,39 @@ export default function DealHub({ catalog }: Props) {
               </button>
             </div>
             <div className="flex-1 space-y-3 overflow-y-auto p-5">
-              {savedProducts.length === 0 && savedVouchers.length === 0 ? (
+              {savedPromos.length === 0 &&
+              savedProducts.length === 0 &&
+              savedVouchers.length === 0 ? (
                 <div className="py-12 text-center text-sm text-zinc-500">
                   Chưa có deal nào được lưu. Bấm biểu tượng Bookmark trên bất kỳ deal nào để ghim
                   dùng sau!
                 </div>
               ) : (
                 <>
+                  {savedPromos.map((promo) => (
+                    <div
+                      key={promo.id}
+                      className="flex items-center gap-3 rounded-xl border border-amber-200 bg-[#FFFBF5] p-3"
+                    >
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#B22830] text-white">
+                        <Coffee className="h-5 w-5" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-xs font-bold text-zinc-900">
+                          {promo.brand}
+                        </div>
+                        <div className="truncate text-xs text-zinc-500">{promo.title}</div>
+                      </div>
+                      <a
+                        href={promo.aff_link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-lg bg-[#B22830] px-3 py-1.5 text-xs font-bold text-white"
+                      >
+                        Nhận
+                      </a>
+                    </div>
+                  ))}
                   {savedProducts.map((p) => (
                     <div
                       key={p.id}
