@@ -22,6 +22,7 @@ export function shortDate(raw: string | null): string {
 
 export interface ParsedVoucher {
   badge: string;
+  discountPct: number | null;
   maxCap: string | null;
   minOrder: string | null;
   isOfficial: boolean;
@@ -37,6 +38,7 @@ export function parseVoucher(v: VoucherDeal): ParsedVoucher {
     v.shop_name.toLowerCase().includes("official");
 
   let badge = "DEAL HOT";
+  let discountPct: number | null = null;
   let isPercent = false;
   let score = 10;
 
@@ -45,6 +47,7 @@ export function parseVoucher(v: VoucherDeal): ParsedVoucher {
     const pct = Number(pctMatch[1]);
     if (pct > 0) {
       badge = `-${pct}%`;
+      discountPct = pct;
       isPercent = true;
       score = pct * 15000;
     }
@@ -81,5 +84,5 @@ export function parseVoucher(v: VoucherDeal): ParsedVoucher {
 
   if (isOfficial) score += 35000;
 
-  return { badge, maxCap, minOrder, isOfficial, isPercent, score };
+  return { badge, discountPct, maxCap, minOrder, isOfficial, isPercent, score };
 }
