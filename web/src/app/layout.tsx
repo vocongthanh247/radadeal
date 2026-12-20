@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Be_Vietnam_Pro, Inter } from "next/font/google";
 import "./globals.css";
+import ClickTracker from "@/components/ClickTracker";
 
 const beVietnam = Be_Vietnam_Pro({
   subsets: ["latin", "vietnamese"],
@@ -37,6 +38,7 @@ export default function RootLayout({
   return (
     <html lang="vi" className={`${beVietnam.variable} ${inter.variable}`}>
       <body className="min-h-screen bg-[#FAFAFA] text-zinc-950 antialiased selection:bg-[#FF4D1C]/15 selection:text-[#FF4D1C]">
+        <ClickTracker />
         {children}
       </body>
     </html>

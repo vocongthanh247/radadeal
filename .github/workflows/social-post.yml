@@ -57,6 +57,8 @@ jobs:
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
           THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           SITE_BASE_URL: ${{ vars.SITE_BASE_URL || 'https://radadeal.pages.dev' }}
         run: |
           MODE="${{ github.event.inputs.mode }}"

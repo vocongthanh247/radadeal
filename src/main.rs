@@ -421,6 +421,7 @@ async fn main() -> Result<()> {
                 return Ok(());
             }
 
+            let mut results: Vec<String> = Vec::new();
             for t in &target {
                 match t {
                     PublishTarget::Facebook => {
@@ -431,8 +432,14 @@ async fn main() -> Result<()> {
                         match publisher::publish_facebook_page(&page_id, &page_token, &digest_deal)
                             .await
                         {
-                            Ok(id) => println!("✅ Published Digest to Facebook! Post ID: {id}"),
-                            Err(e) => eprintln!("⚠️ Facebook Digest failed: {e}"),
+                            Ok(id) => {
+                                println!("✅ Published Digest to Facebook! Post ID: {id}");
+                                results.push("✅ Facebook".to_string());
+                            }
+                            Err(e) => {
+                                eprintln!("⚠️ Facebook Digest failed: {e}");
+                                results.push("⚠️ Facebook (lỗi)".to_string());
+                            }
                         }
                     }
                     PublishTarget::Threads => {
@@ -443,14 +450,33 @@ async fn main() -> Result<()> {
                         match publisher::publish_threads(&threads_id, &threads_token, &digest_deal)
                             .await
                         {
-                            Ok(id) => println!("✅ Published Digest to Threads! Post ID: {id}"),
-                            Err(e) => eprintln!("⚠️ Threads Digest failed: {e}"),
+                            Ok(id) => {
+                                println!("✅ Published Digest to Threads! Post ID: {id}");
+                                results.push("✅ Threads".to_string());
+                            }
+                            Err(e) => {
+                                eprintln!("⚠️ Threads Digest failed: {e}");
+                                results.push("⚠️ Threads (lỗi)".to_string());
+                            }
                         }
                     }
                     _ => {
                         println!("ℹ️ Skipping {t:?} for text-only Voucher Digest.");
                     }
                 }
+            }
+            if let (Ok(tok), Ok(cid)) = (
+                std::env::var("TELEGRAM_BOT_TOKEN"),
+                std::env::var("TELEGRAM_CHAT_ID"),
+            ) && !tok.is_empty()
+                && !cid.is_empty()
+            {
+                let summary = format!(
+                    "📣 Rada Deal vừa đăng Digest Top 3 Voucher\nKênh: {}\nLink: {}",
+                    results.join(" · "),
+                    digest_deal.short_link.as_deref().unwrap_or(&base_url)
+                );
+                let _ = publisher::send_telegram(&tok, &cid, &summary).await;
             }
         }
 
@@ -556,6 +582,7 @@ async fn main() -> Result<()> {
                 return Ok(());
             }
 
+            let mut results: Vec<String> = Vec::new();
             for t in &target {
                 match t {
                     PublishTarget::Facebook => {
@@ -564,10 +591,14 @@ async fn main() -> Result<()> {
                         let page_token = std::env::var("FB_PAGE_ACCESS_TOKEN")
                             .context("Missing FB_PAGE_ACCESS_TOKEN in .env")?;
                         match publisher::publish_facebook_page(&page_id, &page_token, &deal).await {
-                            Ok(post_id) => println!(
-                                "✅ Published HD product to Facebook! Post ID: {post_id}"
-                            ),
-                            Err(e) => eprintln!("⚠️ Facebook publish failed: {e}"),
+                            Ok(post_id) => {
+                                println!("✅ Published HD product to Facebook! Post ID: {post_id}");
+                                results.push("✅ Facebook".to_string());
+                            }
+                            Err(e) => {
+                                eprintln!("⚠️ Facebook publish failed: {e}");
+                                results.push("⚠️ Facebook (lỗi)".to_string());
+                            }
                         }
                     }
                     PublishTarget::Instagram => {
@@ -576,10 +607,16 @@ async fn main() -> Result<()> {
                         let page_token = std::env::var("FB_PAGE_ACCESS_TOKEN")
                             .context("Missing FB_PAGE_ACCESS_TOKEN in .env")?;
                         match publisher::publish_instagram(&ig_id, &page_token, &deal).await {
-                            Ok(media_id) => println!(
-                                "✅ Published HD product to Instagram! Media ID: {media_id}"
-                            ),
-                            Err(e) => eprintln!("⚠️ Instagram publish failed: {e}"),
+                            Ok(media_id) => {
+                                println!(
+                                    "✅ Published HD product to Instagram! Media ID: {media_id}"
+                                );
+                                results.push("✅ Instagram".to_string());
+                            }
+                            Err(e) => {
+                                eprintln!("⚠️ Instagram publish failed: {e}");
+                                results.push("⚠️ Instagram (lỗi)".to_string());
+                            }
                         }
                     }
                     PublishTarget::Threads => {
@@ -588,18 +625,28 @@ async fn main() -> Result<()> {
                         let threads_token = std::env::var("THREADS_ACCESS_TOKEN")
                             .context("Missing THREADS_ACCESS_TOKEN in .env")?;
                         match publisher::publish_threads(&threads_id, &threads_token, &deal).await {
-                            Ok(post_id) => println!(
-                                "✅ Published HD product to Threads! Post ID: {post_id}"
-                            ),
-                            Err(e) => eprintln!("⚠️ Threads publish failed: {e}"),
+                            Ok(post_id) => {
+                                println!("✅ Published HD product to Threads! Post ID: {post_id}");
+                                results.push("✅ Threads".to_string());
+                            }
+                            Err(e) => {
+                                eprintln!("⚠️ Threads publish failed: {e}");
+                                results.push("⚠️ Threads (lỗi)".to_string());
+                            }
                         }
                     }
                     PublishTarget::Tiktok => {
                         let tk_token = std::env::var("TIKTOK_ACCESS_TOKEN")
                             .context("Missing TIKTOK_ACCESS_TOKEN in .env")?;
                         match publisher::publish_tiktok_draft(&tk_token, &deal).await {
-                            Ok(pid) => println!("✅ Pushed HD product to TikTok Draft: {pid}"),
-                            Err(e) => eprintln!("⚠️ TikTok draft failed: {e}"),
+                            Ok(pid) => {
+                                println!("✅ Pushed HD product to TikTok Draft: {pid}");
+                                results.push("✅ TikTok Draft".to_string());
+                            }
+                            Err(e) => {
+                                eprintln!("⚠️ TikTok draft failed: {e}");
+                                results.push("⚠️ TikTok (lỗi)".to_string());
+                            }
                         }
                     }
                     PublishTarget::Telegram => {
@@ -614,6 +661,22 @@ async fn main() -> Result<()> {
                         }
                     }
                 }
+            }
+            if let (Ok(tok), Ok(cid)) = (
+                std::env::var("TELEGRAM_BOT_TOKEN"),
+                std::env::var("TELEGRAM_CHAT_ID"),
+            ) && !tok.is_empty()
+                && !cid.is_empty()
+                && !results.is_empty()
+            {
+                let summary = format!(
+                    "📣 Rada Deal vừa đăng bài mới\n• Deal: {}\n• Hãng: {}\n• Kênh: {}\n• Link: {}",
+                    deal.title,
+                    deal.shop_name,
+                    results.join(" · "),
+                    deal.short_link.as_deref().unwrap_or(&base_url)
+                );
+                let _ = publisher::send_telegram(&tok, &cid, &summary).await;
             }
         }
     }

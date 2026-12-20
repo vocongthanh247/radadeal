@@ -1,0 +1,65 @@
+name: Daily ACCESSTRADE Report to Telegram
+
+on:
+  schedule:
+    # 21:30 ICT (14:30 UTC) — end-of-day motivation & order summary
+    - cron: "30 14 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    name: Fetch Today's Orders & Send Telegram Summary
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query ACCESSTRADE orders & send to Telegram
+        env:
+          ACCESSTRADE_API_KEY: ${{ secrets.ACCESSTRADE_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "ℹ️ Telegram secrets not configured yet — skipping notification."
+            exit 0
+          fi
+          python3 - <<'PY'
+          import os, json, urllib.request, datetime
+
+          at_key = os.environ["ACCESSTRADE_API_KEY"]
+          tg_tok = os.environ["TELEGRAM_BOT_TOKEN"]
+          tg_cid = os.environ["TELEGRAM_CHAT_ID"]
+
+          today_ict = (datetime.datetime.utcnow() + datetime.timedelta(hours=7)).date()
+          since = f"{today_ict}T00:00:00Z"
+          until = f"{today_ict}T23:59:59Z"
+
+          url = f"https://api.accesstrade.vn/v1/orders?since={since}&until={until}&limit=100"
+          req = urllib.request.Request(url, headers={"Authorization": f"Token {at_key}"})
+          orders = []
+          try:
+              with urllib.request.urlopen(req, timeout=20) as r:
+                  data = json.loads(r.read().decode())
+                  orders = data.get("data", []) if isinstance(data, dict) else []
+          except Exception as e:
+              print("ACCESSTRADE /orders fetch error:", e)
+
+          total_orders = len(orders)
+          commission = sum(float(o.get("commission", 0) or 0) for o in orders)
+          msg = "\n".join([
+              f"📊 Báo cáo Rada Deal ngày {today_ict.strftime('%d/%m/%Y')}",
+              f"• Đơn phát sinh hôm nay: {total_orders}",
+              f"• Hoa hồng dự kiến: {int(commission):,}đ".replace(",", "."),
+              "• Web: https://radadeal.pages.dev/",
+          ])
+
+          tg_req = urllib.request.Request(
+              f"https://api.telegram.org/bot{tg_tok}/sendMessage",
+              data=json.dumps({"chat_id": tg_cid, "text": msg, "disable_web_page_preview": True}).encode(),
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(tg_req, timeout=15) as resp:
+              print("Telegram sent:", resp.status)
+          PY
