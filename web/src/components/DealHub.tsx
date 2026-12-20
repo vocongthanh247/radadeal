@@ -1037,7 +1037,7 @@ export default function DealHub({ catalog }: Props) {
               /* Compact 1-Row Horizontal Store Strip (~110px tall) so Products appear right above the fold */
               <div
                 ref={brandStripRef}
-                className="flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory [scrollbar-width:thin]"
+                className="flex gap-3 overflow-x-auto px-0.5 pb-2.5 pt-1.5 -mx-0.5 snap-x snap-mandatory [scrollbar-width:thin]"
               >
                 {filteredPromos.map((promo) => {
                   const saved = savedIds.includes(`f:${promo.id}`);
@@ -1070,7 +1070,7 @@ export default function DealHub({ catalog }: Props) {
                   return (
                     <article
                       key={promo.id}
-                      className="group relative flex w-[224px] shrink-0 snap-start flex-col justify-between rounded-2xl border border-zinc-200/80 bg-white p-3.5 shadow-2xs transition hover:-translate-y-0.5 hover:border-zinc-400 hover:shadow-md"
+                      className="group relative flex w-[248px] shrink-0 snap-start flex-col justify-between rounded-2xl border border-zinc-200/80 bg-white p-3.5 shadow-2xs transition hover:-translate-y-0.5 hover:border-zinc-400 hover:shadow-md"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-2.5">
