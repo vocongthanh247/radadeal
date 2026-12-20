@@ -108,12 +108,24 @@ async function runBrowserE2E(baseUrl, catalog) {
     await page.goto(baseUrl, { waitUntil: "networkidle" });
     await page.waitForSelector("h1");
 
-    // Case 1: Desktop horizontal overflow check
-    const desktopOverflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+    // Case 1: Desktop horizontal overflow check + compact Store Strip height (< 220px)
+    const desktopMetrics = await page.evaluate(() => {
+      const stripSection = Array.from(document.querySelectorAll("section")).find((s) =>
+        s.textContent?.includes("Ưu đãi Thương hiệu")
+      );
+      return {
+        overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        brandStripHeight: stripSection ? Math.round(stripSection.getBoundingClientRect().height) : 0,
+      };
+    });
+    assert.equal(desktopMetrics.overflow, false, "Desktop viewport has horizontal overflow");
+    assert.ok(
+      desktopMetrics.brandStripHeight > 0 && desktopMetrics.brandStripHeight < 220,
+      `Brand strip should be compact (< 220px) so products appear immediately, got ${desktopMetrics.brandStripHeight}px`
     );
-    assert.equal(desktopOverflow, false, "Desktop viewport has horizontal overflow");
-    console.log("✅ [Browser 1/8] Desktop layout loaded with zero horizontal overflow");
+    console.log(
+      `✅ [Browser 1/8] Desktop layout OK (zero overflow, compact brand strip: ${desktopMetrics.brandStripHeight}px)`
+    );
 
     // Case 2: Category tabs
     const tabChecks = [

@@ -6,6 +6,8 @@ import {
   Baby,
   Bookmark,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Coffee,
   Copy,
@@ -17,6 +19,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  Store,
   Tag,
   Ticket,
   Trash2,
@@ -82,6 +85,7 @@ export default function DealHub({ catalog }: Props) {
   const [onlyOfficial, setOnlyOfficial] = useState(false);
   const [onlyWithCode, setOnlyWithCode] = useState(false);
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
+  const [brandsExpanded, setBrandsExpanded] = useState(false);
   const [sortMode, setSortMode] = useState<SortMode>("featured");
   const [savedIds, setSavedIds] = useState<string[]>([]);
   const [savedOpen, setSavedOpen] = useState(false);
@@ -90,6 +94,7 @@ export default function DealHub({ catalog }: Props) {
   const [toast, setToast] = useState<string | null>(null);
   const [countdown, setCountdown] = useState({ h: "00", m: "00", s: "00", slot: 18 });
   const searchRef = useRef<HTMLInputElement>(null);
+  const brandStripRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try {
@@ -891,151 +896,271 @@ export default function DealHub({ catalog }: Props) {
           </div>
         )}
 
-        {/* SECTION 1: CURATED BRAND & INSTANT REDEEM PROMOS */}
+        {/* SECTION 1: COMPACT STORE STRIP (ShopBack/RetailMeNot Hybrid) OR FULL BRAND CARDS */}
         {showPromos && (
-          <section className="mt-8">
-            <div className="mb-4 flex items-center justify-between">
+          <section className="mt-6">
+            <div className="mb-3 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Coffee className="h-5 w-5 text-amber-700" />
-                <h2 className="font-display text-xl font-extrabold tracking-tight text-zinc-950">
-                  Ưu đãi Thương hiệu &amp; Nhận mã tức thì
+                <Store className="h-4 w-4 text-[#FF4D1C]" />
+                <h2 className="font-display text-base font-extrabold tracking-tight text-zinc-950 sm:text-lg">
+                  Ưu đãi Thương hiệu
                 </h2>
+                <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-bold text-zinc-500">
+                  {filteredPromos.length}
+                </span>
               </div>
-              <span className="text-xs font-semibold text-zinc-500">
-                Chính hãng · Áp dụng ngay hôm nay
-              </span>
+
+              {!isPureBrandTab && (
+                <div className="flex items-center gap-1.5">
+                  {!brandsExpanded && filteredPromos.length > 3 && (
+                    <div className="hidden items-center gap-1 sm:flex">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          brandStripRef.current?.scrollBy({ left: -320, behavior: "smooth" })
+                        }
+                        aria-label="Cuộn trái"
+                        className="flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 transition hover:border-zinc-900 hover:text-zinc-950"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          brandStripRef.current?.scrollBy({ left: 320, behavior: "smooth" })
+                        }
+                        aria-label="Cuộn phải"
+                        className="flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 transition hover:border-zinc-900 hover:text-zinc-950"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setBrandsExpanded((v) => !v)}
+                    className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-bold text-zinc-600 transition hover:border-zinc-900 hover:text-zinc-950"
+                  >
+                    {brandsExpanded ? "Thu gọn" : "Xem tất cả"}
+                  </button>
+                </div>
+              )}
             </div>
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {filteredPromos.map((promo) => {
-                const saved = savedIds.includes(`f:${promo.id}`);
-                const theme =
-                  promo.accent === "orange"
-                    ? {
-                      card: "border-orange-200/80 from-[#FFF9F2] via-white to-[#FFF1E0] hover:border-orange-300",
-                      iconBg: "bg-[#EA580C]",
-                      btn: "bg-[#EA580C] hover:bg-[#C2410C]",
-                      label: "text-orange-700",
-                    }
-                    : promo.accent === "zinc"
-                      ? {
-                        card: "border-zinc-200 from-zinc-50 via-white to-zinc-100/80 hover:border-zinc-400",
-                        iconBg: "bg-zinc-950",
-                        btn: "bg-zinc-950 hover:bg-zinc-800",
-                        label: "text-zinc-700",
-                      }
-                      : promo.accent === "rose"
-                        ? {
-                          card: "border-rose-200/80 from-[#FFF5F7] via-white to-[#FFE4EA] hover:border-rose-300",
-                          iconBg: "bg-rose-600",
-                          btn: "bg-rose-600 hover:bg-rose-700",
-                          label: "text-rose-700",
-                        }
-                        : promo.accent === "emerald"
-                          ? {
-                            card: "border-emerald-200/80 from-[#F2FDF7] via-white to-[#DCFCE7] hover:border-emerald-300",
-                            iconBg: "bg-emerald-600",
-                            btn: "bg-emerald-600 hover:bg-emerald-700",
-                            label: "text-emerald-700",
-                          }
-                          : promo.accent === "sky"
-                            ? {
-                              card: "border-sky-200/80 from-[#F0F9FF] via-white to-[#E0F2FE] hover:border-sky-300",
-                              iconBg: "bg-sky-600",
-                              btn: "bg-sky-600 hover:bg-sky-700",
-                              label: "text-sky-700",
-                            }
-                            : promo.accent === "pink"
-                              ? {
-                                card: "border-pink-200/80 from-[#FDF2F8] via-white to-[#FCE7F3] hover:border-pink-300",
-                                iconBg: "bg-pink-600",
-                                btn: "bg-pink-600 hover:bg-pink-700",
-                                label: "text-pink-700",
-                              }
-                              : promo.accent === "indigo"
-                                ? {
-                                  card: "border-indigo-200/80 from-[#EEF2FF] via-white to-[#E0E7FF] hover:border-indigo-300",
-                                  iconBg: "bg-indigo-600",
-                                  btn: "bg-indigo-600 hover:bg-indigo-700",
-                                  label: "text-indigo-700",
-                                }
-                                : {
-                                  card: "border-amber-200/80 from-[#FFFBF5] via-white to-[#FFF4E6] hover:border-amber-300",
-                                  iconBg: "bg-[#B22830]",
-                                  btn: "bg-[#B22830] hover:bg-[#8E1E24]",
-                                  label: "text-amber-800",
-                                };
-                const PromoIcon =
-                  promo.category === "tech"
-                    ? Laptop
-                    : promo.category === "mom_baby"
-                      ? Baby
-                      : promo.category === "fashion"
-                        ? Tag
-                        : promo.category === "travel"
-                          ? Plane
-                          : Coffee;
-                return (
-                  <article
-                    key={promo.id}
-                    className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border bg-gradient-to-br p-5 shadow-xs transition duration-200 hover:-translate-y-0.5 hover:shadow-md sm:flex-row sm:items-center sm:gap-5 ${theme.card}`}
-                  >
-                    <div className="flex items-start gap-4">
-                      <div
-                        className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-white shadow-sm ${theme.iconBg}`}
-                      >
-                        <PromoIcon className="h-7 w-7" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span
-                            className={`rounded-md px-2 py-0.5 font-display text-[10.5px] font-extrabold tracking-wide text-white ${theme.iconBg}`}
+            {!isPureBrandTab && !brandsExpanded ? (
+              /* Compact 1-Row Horizontal Store Strip (~110px tall) so Products appear right above the fold */
+              <div
+                ref={brandStripRef}
+                className="flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory [scrollbar-width:thin]"
+              >
+                {filteredPromos.map((promo) => {
+                  const saved = savedIds.includes(`f:${promo.id}`);
+                  const iconBg =
+                    promo.accent === "orange"
+                      ? "bg-[#EA580C]"
+                      : promo.accent === "zinc"
+                        ? "bg-zinc-950"
+                        : promo.accent === "rose"
+                          ? "bg-rose-600"
+                          : promo.accent === "emerald"
+                            ? "bg-emerald-600"
+                            : promo.accent === "sky"
+                              ? "bg-sky-600"
+                              : promo.accent === "pink"
+                                ? "bg-pink-600"
+                                : promo.accent === "indigo"
+                                  ? "bg-indigo-600"
+                                  : "bg-[#B22830]";
+                  const PromoIcon =
+                    promo.category === "tech"
+                      ? Laptop
+                      : promo.category === "mom_baby"
+                        ? Baby
+                        : promo.category === "fashion"
+                          ? Tag
+                          : promo.category === "travel"
+                            ? Plane
+                            : Coffee;
+                  return (
+                    <article
+                      key={promo.id}
+                      className="group relative flex w-[224px] shrink-0 snap-start flex-col justify-between rounded-2xl border border-zinc-200/80 bg-white p-3.5 shadow-2xs transition hover:-translate-y-0.5 hover:border-zinc-400 hover:shadow-md"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <div
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-xs ${iconBg}`}
                           >
-                            {promo.badge}
-                          </span>
-                          <span className={`text-xs font-bold ${theme.label}`}>
-                            {promo.brand} · {promo.categoryLabel}
-                          </span>
+                            <PromoIcon className="h-4.5 w-4.5" />
+                          </div>
+                          <div className="min-w-0">
+                            <h3 className="truncate font-display text-sm font-extrabold text-zinc-950">
+                              {promo.brand}
+                            </h3>
+                            <span className="block truncate text-[10.5px] font-bold uppercase tracking-wide text-[#FF4D1C]">
+                              {promo.badge}
+                            </span>
+                          </div>
                         </div>
-                        <h3 className="font-display mt-1.5 text-base font-extrabold leading-snug text-zinc-950">
-                          {promo.title}
-                        </h3>
-                        <p className="mt-1 text-xs font-medium text-zinc-600">{promo.subtitle}</p>
+                        <button
+                          type="button"
+                          onClick={() => toggleSave(`f:${promo.id}`)}
+                          aria-label="Lưu ưu đãi"
+                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition ${saved
+                              ? "bg-[#FFF1EC] text-[#FF4D1C]"
+                              : "text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900"
+                            }`}
+                        >
+                          <Bookmark className={`h-3.5 w-3.5 ${saved ? "fill-[#FF4D1C]" : ""}`} />
+                        </button>
                       </div>
-                    </div>
 
-                    <div className="mt-4 flex shrink-0 items-center gap-2 sm:mt-0">
                       <a
                         href={promo.aff_link}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 font-display text-xs font-bold text-white shadow-xs transition sm:flex-initial ${theme.btn}`}
+                        className="mt-3 flex items-center justify-between rounded-xl bg-zinc-50 px-2.5 py-1.5 text-xs font-bold text-zinc-700 transition group-hover:bg-zinc-950 group-hover:text-white"
                       >
-                        <span>{promo.ctaLabel}</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
+                        <span className="truncate">{promo.ctaLabel}</span>
+                        <ArrowRight className="h-3.5 w-3.5 shrink-0" />
                       </a>
-                      <button
-                        type="button"
-                        onClick={() => toggleSave(`f:${promo.id}`)}
-                        aria-label="Lưu ưu đãi"
-                        className={`flex h-9 w-9 items-center justify-center rounded-xl border transition ${saved
-                            ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
-                            : "border-zinc-200 bg-white text-zinc-400 hover:border-zinc-900 hover:text-zinc-950"
-                          }`}
-                      >
-                        <Bookmark className={`h-4 w-4 ${saved ? "fill-[#FF4D1C]" : ""}`} />
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              /* Expanded / Pure-Brand Tab Full Cards */
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {filteredPromos.map((promo) => {
+                  const saved = savedIds.includes(`f:${promo.id}`);
+                  const theme =
+                    promo.accent === "orange"
+                      ? {
+                        card: "border-orange-200/80 from-[#FFF9F2] via-white to-[#FFF1E0] hover:border-orange-300",
+                        iconBg: "bg-[#EA580C]",
+                        btn: "bg-[#EA580C] hover:bg-[#C2410C]",
+                        label: "text-orange-700",
+                      }
+                      : promo.accent === "zinc"
+                        ? {
+                          card: "border-zinc-200 from-zinc-50 via-white to-zinc-100/80 hover:border-zinc-400",
+                          iconBg: "bg-zinc-950",
+                          btn: "bg-zinc-950 hover:bg-zinc-800",
+                          label: "text-zinc-700",
+                        }
+                        : promo.accent === "rose"
+                          ? {
+                            card: "border-rose-200/80 from-[#FFF5F7] via-white to-[#FFE4EA] hover:border-rose-300",
+                            iconBg: "bg-rose-600",
+                            btn: "bg-rose-600 hover:bg-rose-700",
+                            label: "text-rose-700",
+                          }
+                          : promo.accent === "emerald"
+                            ? {
+                              card: "border-emerald-200/80 from-[#F2FDF7] via-white to-[#DCFCE7] hover:border-emerald-300",
+                              iconBg: "bg-emerald-600",
+                              btn: "bg-emerald-600 hover:bg-emerald-700",
+                              label: "text-emerald-700",
+                            }
+                            : promo.accent === "sky"
+                              ? {
+                                card: "border-sky-200/80 from-[#F0F9FF] via-white to-[#E0F2FE] hover:border-sky-300",
+                                iconBg: "bg-sky-600",
+                                btn: "bg-sky-600 hover:bg-sky-700",
+                                label: "text-sky-700",
+                              }
+                              : promo.accent === "pink"
+                                ? {
+                                  card: "border-pink-200/80 from-[#FDF2F8] via-white to-[#FCE7F3] hover:border-pink-300",
+                                  iconBg: "bg-pink-600",
+                                  btn: "bg-pink-600 hover:bg-pink-700",
+                                  label: "text-pink-700",
+                                }
+                                : promo.accent === "indigo"
+                                  ? {
+                                    card: "border-indigo-200/80 from-[#EEF2FF] via-white to-[#E0E7FF] hover:border-indigo-300",
+                                    iconBg: "bg-indigo-600",
+                                    btn: "bg-indigo-600 hover:bg-indigo-700",
+                                    label: "text-indigo-700",
+                                  }
+                                  : {
+                                    card: "border-amber-200/80 from-[#FFFBF5] via-white to-[#FFF4E6] hover:border-amber-300",
+                                    iconBg: "bg-[#B22830]",
+                                    btn: "bg-[#B22830] hover:bg-[#8E1E24]",
+                                    label: "text-amber-800",
+                                  };
+                  const PromoIcon =
+                    promo.category === "tech"
+                      ? Laptop
+                      : promo.category === "mom_baby"
+                        ? Baby
+                        : promo.category === "fashion"
+                          ? Tag
+                          : promo.category === "travel"
+                            ? Plane
+                            : Coffee;
+                  return (
+                    <article
+                      key={promo.id}
+                      className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border bg-gradient-to-br p-5 shadow-xs transition duration-200 hover:-translate-y-0.5 hover:shadow-md sm:flex-row sm:items-center sm:gap-5 ${theme.card}`}
+                    >
+                      <div className="flex items-start gap-4">
+                        <div
+                          className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-white shadow-sm ${theme.iconBg}`}
+                        >
+                          <PromoIcon className="h-7 w-7" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`rounded-md px-2 py-0.5 font-display text-[10.5px] font-extrabold tracking-wide text-white ${theme.iconBg}`}
+                            >
+                              {promo.badge}
+                            </span>
+                            <span className={`text-xs font-bold ${theme.label}`}>
+                              {promo.brand} · {promo.categoryLabel}
+                            </span>
+                          </div>
+                          <h3 className="font-display mt-1.5 text-base font-extrabold leading-snug text-zinc-950">
+                            {promo.title}
+                          </h3>
+                          <p className="mt-1 text-xs font-medium text-zinc-600">{promo.subtitle}</p>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 flex shrink-0 items-center gap-2 sm:mt-0">
+                        <a
+                          href={promo.aff_link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 font-display text-xs font-bold text-white shadow-xs transition sm:flex-initial ${theme.btn}`}
+                        >
+                          <span>{promo.ctaLabel}</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => toggleSave(`f:${promo.id}`)}
+                          aria-label="Lưu ưu đãi"
+                          className={`flex h-9 w-9 items-center justify-center rounded-xl border transition ${saved
+                              ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
+                              : "border-zinc-200 bg-white text-zinc-400 hover:border-zinc-900 hover:text-zinc-950"
+                            }`}
+                        >
+                          <Bookmark className={`h-4 w-4 ${saved ? "fill-[#FF4D1C]" : ""}`} />
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
           </section>
         )}
 
         {/* SECTION 2: REAL DISCOUNTED PRODUCTS */}
         {showProducts && (
-          <section className="mt-10">
+          <section className="mt-7">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Tag className="h-5 w-5 text-[#FF4D1C]" />
