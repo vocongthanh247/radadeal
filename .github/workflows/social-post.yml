@@ -53,9 +53,9 @@ jobs:
         run: |
           if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
             echo "🧪 Running in DRY RUN mode (no live post)"
-            cargo run --release -- coupons --limit 10 --max-publish 1 --target facebook,threads,instagram
+            cargo run --release -- publish-catalog --target facebook,threads,instagram
           else
-            cargo run --release -- coupons --limit 15 --max-publish 1 --publish --target facebook,threads,instagram
+            cargo run --release -- publish-catalog --publish --target facebook,threads,instagram
           fi
 
       - name: Save updated social dedup database (deals.db)

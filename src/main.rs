@@ -91,6 +91,21 @@ enum Commands {
         #[arg(short, long, default_value = "web/public/data/catalog.json")]
         out: String,
     },
+
+    /// Publish 1 fresh HD product deal directly from catalog.json (guaranteed live URL & crisp image)
+    PublishCatalog {
+        /// Path to catalog.json
+        #[arg(short, long, default_value = "web/public/data/catalog.json")]
+        catalog: String,
+
+        /// Publishing target(s) (comma-separated, e.g. facebook,threads,instagram)
+        #[arg(short, long, value_enum, value_delimiter = ',', default_values_t = [PublishTarget::Facebook])]
+        target: Vec<PublishTarget>,
+
+        /// Actually publish (without this flag, prints dry-run preview)
+        #[arg(long, default_value_t = false)]
+        publish: bool,
+    },
 }
 
 #[tokio::main]
@@ -310,6 +325,169 @@ async fn main() -> Result<()> {
                 vouchers.len(),
                 out
             );
+        }
+
+        Commands::PublishCatalog {
+            catalog,
+            target,
+            publish,
+        } => {
+            let storage = DealStorage::open("deals.db")?;
+            let base_url = std::env::var("SITE_BASE_URL")
+                .unwrap_or_else(|_| "https://radadeal.pages.dev".to_string());
+            let raw = std::fs::read_to_string(&catalog)
+                .with_context(|| format!("Failed to read catalog file: {catalog}"))?;
+            let parsed: serde_json::Value =
+                serde_json::from_str(&raw).context("Failed to parse catalog.json")?;
+            let mut products: Vec<accesstrade::ProductDeal> = serde_json::from_value(
+                parsed
+                    .get("products")
+                    .cloned()
+                    .unwrap_or_else(|| serde_json::json!([])),
+            )
+            .context("Invalid products array in catalog.json")?;
+
+            // Prioritize brand-new deep-discount HD product deals
+            products.sort_by(|a, b| {
+                let is_used = |name: &str| {
+                    let l = name.to_lowercase();
+                    l.contains(" - cũ") || l.contains("cũ đẹp") || l.contains("xước cấn")
+                };
+                let score = |p: &accesstrade::ProductDeal| -> i64 {
+                    let mut s = (p.discount_pct as i64) * 10;
+                    if (100_000..=1_500_000).contains(&p.sale_price) {
+                        s += 40;
+                    }
+                    if is_used(&p.name) {
+                        s -= 200;
+                    }
+                    s
+                };
+                score(b).cmp(&score(a))
+            });
+
+            let format_vnd = |n: u64| -> String {
+                let s = n.to_string();
+                let mut out = String::new();
+                for (i, ch) in s.chars().rev().enumerate() {
+                    if i > 0 && i % 3 == 0 {
+                        out.push('.');
+                    }
+                    out.push(ch);
+                }
+                format!("{}đ", out.chars().rev().collect::<String>())
+            };
+
+            let mut chosen: Option<accesstrade::CouponDeal> = None;
+            for p in &products {
+                let m_lower = p.merchant.to_lowercase();
+                let shop_label = if m_lower.contains("cellphones") {
+                    "CellphoneS"
+                } else if m_lower.contains("concung") {
+                    "Con Cưng"
+                } else {
+                    "Tiki Trading"
+                };
+                let candidate = accesstrade::CouponDeal {
+                    id: format!("prod_{}", p.id),
+                    merchant: p.merchant.clone(),
+                    shop_name: shop_label.to_string(),
+                    title: format!(
+                        "{} — giảm {}% ({} → {})",
+                        p.name,
+                        p.discount_pct,
+                        format_vnd(p.price),
+                        format_vnd(p.sale_price)
+                    ),
+                    content: String::new(),
+                    coupon_code: None,
+                    aff_link: p.aff_link.clone(),
+                    // Always link to the guaranteed-live storefront homepage (never 404)
+                    short_link: Some(format!("{}/", base_url.trim_end_matches('/'))),
+                    image: Some(p.image.clone()),
+                    end_time: None,
+                };
+                if storage.record_if_new(&candidate)? || !publish {
+                    chosen = Some(candidate);
+                    break;
+                }
+            }
+
+            let Some(deal) = chosen else {
+                println!("No fresh unposted products found in catalog.json.");
+                return Ok(());
+            };
+
+            if !publish {
+                println!("[DRY RUN — FACEBOOK]\n{}", publisher::format_fb_caption(&deal));
+                println!("\n[DRY RUN — FB COMMENT 1]\n{}", publisher::format_fb_comment(&deal));
+                println!("\n[DRY RUN — THREADS]\n{}", publisher::format_threads_post(&deal));
+                println!("\n[DRY RUN — THREADS REPLY 1]\n{}", publisher::format_threads_reply(&deal));
+                if let Some(img) = &deal.image {
+                    println!("\n🖼 HD Image: {img}");
+                }
+                return Ok(());
+            }
+
+            for t in &target {
+                match t {
+                    PublishTarget::Facebook => {
+                        let page_id = std::env::var("FB_PAGE_ID")
+                            .context("Missing FB_PAGE_ID in .env")?;
+                        let page_token = std::env::var("FB_PAGE_ACCESS_TOKEN")
+                            .context("Missing FB_PAGE_ACCESS_TOKEN in .env")?;
+                        match publisher::publish_facebook_page(&page_id, &page_token, &deal).await {
+                            Ok(post_id) => println!(
+                                "✅ Published HD product to Facebook! Post ID: {post_id}"
+                            ),
+                            Err(e) => eprintln!("⚠️ Facebook publish failed: {e}"),
+                        }
+                    }
+                    PublishTarget::Instagram => {
+                        let ig_id = std::env::var("IG_USER_ID")
+                            .context("Missing IG_USER_ID in .env")?;
+                        let page_token = std::env::var("FB_PAGE_ACCESS_TOKEN")
+                            .context("Missing FB_PAGE_ACCESS_TOKEN in .env")?;
+                        match publisher::publish_instagram(&ig_id, &page_token, &deal).await {
+                            Ok(media_id) => println!(
+                                "✅ Published HD product to Instagram! Media ID: {media_id}"
+                            ),
+                            Err(e) => eprintln!("⚠️ Instagram publish failed: {e}"),
+                        }
+                    }
+                    PublishTarget::Threads => {
+                        let threads_id = std::env::var("THREADS_USER_ID")
+                            .context("Missing THREADS_USER_ID in .env")?;
+                        let threads_token = std::env::var("THREADS_ACCESS_TOKEN")
+                            .context("Missing THREADS_ACCESS_TOKEN in .env")?;
+                        match publisher::publish_threads(&threads_id, &threads_token, &deal).await {
+                            Ok(post_id) => println!(
+                                "✅ Published HD product to Threads! Post ID: {post_id}"
+                            ),
+                            Err(e) => eprintln!("⚠️ Threads publish failed: {e}"),
+                        }
+                    }
+                    PublishTarget::Tiktok => {
+                        let tk_token = std::env::var("TIKTOK_ACCESS_TOKEN")
+                            .context("Missing TIKTOK_ACCESS_TOKEN in .env")?;
+                        match publisher::publish_tiktok_draft(&tk_token, &deal).await {
+                            Ok(pid) => println!("✅ Pushed HD product to TikTok Draft: {pid}"),
+                            Err(e) => eprintln!("⚠️ TikTok draft failed: {e}"),
+                        }
+                    }
+                    PublishTarget::Telegram => {
+                        let token = std::env::var("TELEGRAM_BOT_TOKEN")
+                            .context("Missing TELEGRAM_BOT_TOKEN in .env")?;
+                        let chat_id = std::env::var("TELEGRAM_CHAT_ID")
+                            .context("Missing TELEGRAM_CHAT_ID in .env")?;
+                        let post = publisher::format_post(&deal);
+                        match publisher::send_telegram(&token, &chat_id, &post).await {
+                            Ok(()) => println!("✅ Sent HD product to Telegram!"),
+                            Err(e) => eprintln!("⚠️ Telegram send failed: {e}"),
+                        }
+                    }
+                }
+            }
         }
     }
 
