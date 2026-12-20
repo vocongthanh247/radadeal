@@ -199,8 +199,8 @@ impl AccessTradeClient {
         merchant: Option<&str>,
         limit: usize,
         keyword: Option<&str>,
+        approved_campaigns: &HashMap<String, String>,
     ) -> Result<Vec<CouponDeal>> {
-        let approved_campaigns = self.approved_campaigns().await.unwrap_or_default();
         let fetch_limit = (limit * 6).clamp(30, 100);
         let mut url = format!("{BASE_URL}/offers_informations?limit={fetch_limit}");
         if let Some(m) = merchant {
@@ -338,13 +338,14 @@ impl AccessTradeClient {
     }
 
     /// Fetch real discounted products from ACCESSTRADE Datafeeds by domain or merchant.
+    /// Only returns products whose merchant has an approved campaign (upgraded to deep_link/v6).
     pub async fn fetch_products(
         &self,
         domain: Option<&str>,
         merchant_query: Option<&str>,
         limit: usize,
+        approved_campaigns: &HashMap<String, String>,
     ) -> Result<Vec<ProductDeal>> {
-        let approved_campaigns = self.approved_campaigns().await.unwrap_or_default();
         let fetch_limit = (limit * 2).clamp(20, 80);
         let mut url = format!("{BASE_URL}/datafeeds?status_discount=1&limit={fetch_limit}");
         if let Some(d) = domain {
@@ -413,15 +414,14 @@ impl AccessTradeClient {
             let cid = approved_campaigns
                 .get(&m_key)
                 .or_else(|| approved_campaigns.get(&format!("{m_key}_cps")));
-            let aff_link = if !origin_url.is_empty() {
-                if let Some(cid) = cid {
-                    upgrade_to_v6_deeplink(&aff_link_raw, &origin_url, cid)
-                } else {
-                    aff_link_raw
-                }
-            } else {
-                aff_link_raw
+            let Some(cid) = cid else {
+                // Skip unapproved merchants so broken go.isclix.com links never leak to the site
+                continue;
             };
+            if origin_url.is_empty() {
+                continue;
+            }
+            let aff_link = upgrade_to_v6_deeplink(&aff_link_raw, &origin_url, cid);
             let price = item.get("price").and_then(|v| v.as_f64()).unwrap_or(0.0) as u64;
             let sale_price = item.get("discount").and_then(|v| v.as_f64()).unwrap_or(0.0) as u64;
 

@@ -53,7 +53,16 @@ async function main() {
   assert.ok(fs.existsSync(catalogPath), "Missing data/catalog.json in web/out");
   const catalog = JSON.parse(fs.readFileSync(catalogPath, "utf-8"));
   assert.ok(Array.isArray(catalog.vouchers) && catalog.vouchers.length > 0, "Expected non-empty vouchers");
-  assert.ok(Array.isArray(catalog.products), "Expected products array");
+  assert.ok(Array.isArray(catalog.products) && catalog.products.length > 0, "Expected non-empty products");
+
+  // Strict link hygiene: every product MUST use deep_link/v6 (never legacy go.isclix.com)
+  for (const p of catalog.products) {
+    assert.ok(
+      p.aff_link.startsWith("https://fast.accesstrade.com.vn/deep_link/v6/"),
+      `Product "${p.name}" uses broken legacy link instead of deep_link/v6: ${p.aff_link}`
+    );
+  }
+  console.log(`✅ All ${catalog.products.length} product links verified as deep_link/v6`);
 
   const { server, baseUrl } = await startStaticServer(OUT_DIR);
   let failures = 0;
