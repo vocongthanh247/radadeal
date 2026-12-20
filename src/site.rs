@@ -46,35 +46,36 @@ fn parse_offer(deal: &CouponDeal) -> ParsedOffer {
             .chars()
             .rev()
             .collect();
-        if let Ok(pct) = digits.parse::<u64>() {
-            if pct > 0 && pct <= 99 {
-                headline_badge = format!("Giảm {pct}%");
-                short_value = format!("-{pct}%");
-                is_percent = true;
-                score = pct * 15_000;
-            }
+        if let Ok(pct) = digits.parse::<u64>()
+            && pct > 0
+            && pct <= 99
+        {
+            headline_badge = format!("Giảm {pct}%");
+            short_value = format!("-{pct}%");
+            is_percent = true;
+            score = pct * 15_000;
         }
     }
 
-    if !is_percent {
-        if let Some(pos) = lower.find("giảm ") {
-            let after = &lower[pos + "giảm ".len()..];
-            let digits: String = after
-                .chars()
-                .take_while(|c| c.is_ascii_digit() || *c == ',' || *c == '.')
-                .filter(|c| c.is_ascii_digit())
-                .collect();
-            if let Ok(amount) = digits.parse::<u64>() {
-                if amount >= 1_000_000 {
-                    let m = amount as f64 / 1_000_000.0;
-                    short_value = format!("-{m:.1}TR");
-                    headline_badge = format!("Giảm {m:.1}TR");
-                    score = amount;
-                } else if amount >= 1_000 {
-                    short_value = format!("-{}K", amount / 1_000);
-                    headline_badge = format!("Giảm {}K", amount / 1_000);
-                    score = amount;
-                }
+    if !is_percent
+        && let Some(pos) = lower.find("giảm ")
+    {
+        let after = &lower[pos + "giảm ".len()..];
+        let digits: String = after
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || *c == ',' || *c == '.')
+            .filter(|c| c.is_ascii_digit())
+            .collect();
+        if let Ok(amount) = digits.parse::<u64>() {
+            if amount >= 1_000_000 {
+                let m = amount as f64 / 1_000_000.0;
+                short_value = format!("-{m:.1}TR");
+                headline_badge = format!("Giảm {m:.1}TR");
+                score = amount;
+            } else if amount >= 1_000 {
+                short_value = format!("-{}K", amount / 1_000);
+                headline_badge = format!("Giảm {}K", amount / 1_000);
+                score = amount;
             }
         }
     }
@@ -131,12 +132,12 @@ fn parse_offer(deal: &CouponDeal) -> ParsedOffer {
 }
 
 fn clean_offer_title(title: &str) -> String {
-    if let Some(rest) = title.strip_prefix('[') {
-        if let Some(end) = rest.find(']') {
-            let after = rest[end + 1..].trim_start_matches(['-', ':', ' ', '–']);
-            if !after.is_empty() {
-                return after.trim().to_string();
-            }
+    if let Some(rest) = title.strip_prefix('[')
+        && let Some(end) = rest.find(']')
+    {
+        let after = rest[end + 1..].trim_start_matches(['-', ':', ' ', '–']);
+        if !after.is_empty() {
+            return after.trim().to_string();
         }
     }
     title.trim().to_string()

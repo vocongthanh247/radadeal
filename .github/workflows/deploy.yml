@@ -1,33 +1,31 @@
-name: Deploy Rada Deal to GitHub Pages
+name: Refresh Deals & Sync to Cloudflare Pages
 
 on:
-  push:
-    branches: [main]
   schedule:
-    # Auto-refresh deals & redeploy every 3 hours (UTC)
+    # Auto-refresh deals from ACCESSTRADE every 3 hours (UTC)
     - cron: "0 */3 * * *"
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 
 concurrency:
-  group: "pages"
+  group: "catalog-refresh"
   cancel-in-progress: false
 
 jobs:
-  build:
-    name: Refresh Deals & Build Static Site
+  refresh-catalog:
+    name: Fetch, Verify & Commit Fresh Catalog
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
-      - name: Safety check — ensure no .env tracked
+      - name: Safety check — ensure no .env or *.db tracked
         run: |
-          if git ls-files --error-unmatch .env 2>/dev/null; then
-            echo "❌ .env must never be committed!"
+          if git ls-files --error-unmatch .env 2>/dev/null || [ -n "$(git ls-files '*.db')" ]; then
+            echo "❌ Forbidden secret or database file is tracked in Git!"
             exit 1
           fi
 
@@ -41,11 +39,11 @@ jobs:
           ACCESSTRADE_API_KEY: ${{ secrets.ACCESSTRADE_API_KEY }}
           SITE_BASE_URL: ${{ vars.SITE_BASE_URL || 'https://radadeal.pages.dev' }}
         run: |
-          if [ -n "$ACCESSTRADE_API_KEY" ]; then
-            cargo run --release -- export-data --out web/public/data/catalog.json
-          else
-            echo "⚠️ ACCESSTRADE_API_KEY secret not set; using existing catalog.json"
+          if [ -z "$ACCESSTRADE_API_KEY" ]; then
+            echo "❌ ACCESSTRADE_API_KEY secret is missing in GitHub repo settings!"
+            exit 1
           fi
+          cargo run --release -- export-data --out web/public/data/catalog.json
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -54,27 +52,27 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      - name: Build Next.js static export
-        working-directory: web
-        env:
-          NEXT_PUBLIC_BASE_PATH: ${{ vars.NEXT_PUBLIC_BASE_PATH || '/radadeal' }}
+      - name: Build & verify fresh catalog with E2E
         run: |
+          cd web
           npm ci
+          npx tsc --noEmit
           npm run build
+          cd ..
+          node scripts/e2e_verify.mjs
 
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: web/out
-
-  deploy:
-    name: Deploy to GitHub Pages
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    needs: build
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Commit fresh catalog.json if data changed
+        run: |
+          # Compare ignoring updated_at timestamp so we don't create noisy empty commits
+          OLD_HASH=$(git show HEAD:web/public/data/catalog.json | python3 -c "import sys,json; d=json.load(sys.stdin); d.pop('updated_at',None); print(json.dumps(d,sort_keys=True))")
+          NEW_HASH=$(python3 -c "import json; d=json.load(open('web/public/data/catalog.json')); d.pop('updated_at',None); print(json.dumps(d,sort_keys=True))")
+          if [ "$OLD_HASH" = "$NEW_HASH" ]; then
+            echo "✅ No deal changes detected — skipping commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web/public/data/catalog.json
+          git commit -m "chore(data): auto-refresh live deals catalog [skip ci]"
+          git push origin main
+          echo "🚀 Pushed fresh catalog.json — Cloudflare Pages will auto-deploy."

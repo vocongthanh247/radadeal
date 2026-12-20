@@ -50,12 +50,12 @@ struct CreateLinkRequest<'a> {
 
 /// Extract `[Shop Name]` prefix from ACCESSTRADE titles like `[WMF Official Store]-Giảm 13%...`
 fn extract_shop_name(title: &str, fallback_merchant: &str) -> String {
-    if let Some(rest) = title.strip_prefix('[') {
-        if let Some(end) = rest.find(']') {
-            let name = rest[..end].trim();
-            if !name.is_empty() {
-                return name.to_string();
-            }
+    if let Some(rest) = title.strip_prefix('[')
+        && let Some(end) = rest.find(']')
+    {
+        let name = rest[..end].trim();
+        if !name.is_empty() {
+            return name.to_string();
         }
     }
     fallback_merchant.to_string()
@@ -79,10 +79,10 @@ fn is_good_deal(title: &str) -> bool {
             .chars()
             .rev()
             .collect();
-        if let Ok(pct) = digits.parse::<u32>() {
-            if pct >= 10 {
-                return true;
-            }
+        if let Ok(pct) = digits.parse::<u32>()
+            && pct >= 10
+        {
+            return true;
         }
     }
 
@@ -94,10 +94,10 @@ fn is_good_deal(title: &str) -> bool {
             .take_while(|c| c.is_ascii_digit() || *c == ',' || *c == '.')
             .filter(|c| c.is_ascii_digit())
             .collect();
-        if let Ok(amount) = digits.parse::<u64>() {
-            if amount >= 30_000 {
-                return true;
-            }
+        if let Ok(amount) = digits.parse::<u64>()
+            && amount >= 30_000
+        {
+            return true;
         }
     }
 
@@ -260,10 +260,11 @@ impl AccessTradeClient {
                 .trim()
                 .to_string();
 
-            if let Some(ref kw) = kw_lower {
-                if !title.to_lowercase().contains(kw) && !content.to_lowercase().contains(kw) {
-                    continue;
-                }
+            if let Some(ref kw) = kw_lower
+                && !title.to_lowercase().contains(kw)
+                && !content.to_lowercase().contains(kw)
+            {
+                continue;
             }
 
             let shop_name = extract_shop_name(&title, &merchant_name);

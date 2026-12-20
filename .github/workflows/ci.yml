@@ -45,7 +45,7 @@ jobs:
       - name: Run Rust unit tests & lint
         run: |
           cargo test
-          cargo clippy --all-targets
+          cargo clippy --all-targets -- -D warnings
 
   web-e2e:
     name: Web Typecheck, Build & E2E Route Verification
