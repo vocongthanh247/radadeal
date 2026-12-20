@@ -19,6 +19,7 @@ import {
   Sparkles,
   Tag,
   Ticket,
+  Trash2,
   X,
 } from "lucide-react";
 import type { CatalogData, ProductDeal, VoucherDeal } from "@/types/deal";
@@ -93,11 +94,26 @@ export default function DealHub({ catalog }: Props) {
   useEffect(() => {
     try {
       const stored = JSON.parse(localStorage.getItem("radadeal_saved_v2") || "[]");
-      if (Array.isArray(stored)) setSavedIds(stored);
+      if (Array.isArray(stored)) {
+        const clean = Array.from(
+          new Set(stored.filter((x): x is string => typeof x === "string" && x.length > 0))
+        );
+        setSavedIds(clean);
+      }
     } catch {
-      // ignore storage errors
+      // ignore corrupted storage or private mode errors
     }
   }, []);
+
+  useEffect(() => {
+    const anyDrawerOpen = savedOpen || Boolean(activeVoucher) || filterDrawerOpen;
+    if (!anyDrawerOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [savedOpen, activeVoucher, filterDrawerOpen]);
 
   useEffect(() => {
     const updateClock = () => {
@@ -143,14 +159,28 @@ export default function DealHub({ catalog }: Props) {
     setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 2200);
   };
 
+  const persistSaved = (next: string[]) => {
+    try {
+      localStorage.setItem("radadeal_saved_v2", JSON.stringify(next));
+    } catch {
+      // ignore QuotaExceededError / private-mode storage restrictions
+    }
+  };
+
   const toggleSave = (id: string) => {
     setSavedIds((prev) => {
       const exists = prev.includes(id);
       const next = exists ? prev.filter((x) => x !== id) : [...prev, id];
-      localStorage.setItem("radadeal_saved_v2", JSON.stringify(next));
+      persistSaved(next);
       showToast(exists ? "Đã bỏ lưu" : "Đã lưu vào danh sách của bạn");
       return next;
     });
+  };
+
+  const clearAllSaved = () => {
+    setSavedIds([]);
+    persistSaved([]);
+    showToast("Đã xóa toàn bộ danh sách đã lưu");
   };
 
   const copyCode = (code: string, key: string) => {
@@ -172,19 +202,22 @@ export default function DealHub({ catalog }: Props) {
 
   const q = query.trim().toLowerCase();
 
-  const filteredPromos = useMemo(() => {
-    return PINNED_PROMOS.filter((item) => {
-      if (category === "vouchers") return false;
-      if (category !== "all" && item.category !== category) return false;
-      if (!q) return true;
-      return (
+  const baseFilteredPromos = useMemo(() => {
+    if (!q) return PINNED_PROMOS;
+    return PINNED_PROMOS.filter(
+      (item) =>
         item.brand.toLowerCase().includes(q) ||
         item.title.toLowerCase().includes(q) ||
         item.subtitle.toLowerCase().includes(q) ||
         item.categoryLabel.toLowerCase().includes(q)
-      );
-    });
-  }, [q, category]);
+    );
+  }, [q]);
+
+  const filteredPromos = useMemo(() => {
+    if (category === "vouchers") return [];
+    if (category === "all") return baseFilteredPromos;
+    return baseFilteredPromos.filter((item) => item.category === category);
+  }, [baseFilteredPromos, category]);
 
   const matchesPriceBucket = (price: number, bucket: PriceBucket) => {
     if (bucket === "all") return true;
@@ -334,6 +367,7 @@ export default function DealHub({ catalog }: Props) {
   const savedVouchers = enrichedVouchers.filter(({ voucher }) =>
     savedIds.includes(`v:${voucher.id}`)
   );
+  const visibleSavedCount = savedPromos.length + savedProducts.length + savedVouchers.length;
 
   const shopeeCount = catalog.vouchers.filter(
     (v) => v.merchant.toLowerCase() === "shopee"
@@ -408,7 +442,7 @@ export default function DealHub({ catalog }: Props) {
               <Bookmark className="h-4 w-4 text-[#FF4D1C]" />
               <span className="hidden sm:inline">Đã lưu</span>
               <span className="tabular-nums rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-bold text-zinc-900">
-                {savedIds.length}
+                {visibleSavedCount}
               </span>
             </button>
             <a
@@ -565,19 +599,19 @@ export default function DealHub({ catalog }: Props) {
               {
                 id: "all",
                 label: "Tất cả",
-                count: PINNED_PROMOS.length + baseFilteredProducts.length + filteredVouchers.length,
+                count: baseFilteredPromos.length + baseFilteredProducts.length + filteredVouchers.length,
                 icon: Sparkles,
               },
               {
                 id: "fnb",
                 label: "Ăn uống",
-                count: PINNED_PROMOS.filter((x) => x.category === "fnb").length,
+                count: baseFilteredPromos.filter((x) => x.category === "fnb").length,
                 icon: Coffee,
               },
               {
                 id: "tech",
                 label: "Công nghệ",
-                count: techProductCount + PINNED_PROMOS.filter((x) => x.category === "tech").length,
+                count: techProductCount + baseFilteredPromos.filter((x) => x.category === "tech").length,
                 icon: Laptop,
               },
               {
@@ -585,19 +619,19 @@ export default function DealHub({ catalog }: Props) {
                 label: "Mẹ & Bé",
                 count:
                   momBabyProductCount +
-                  PINNED_PROMOS.filter((x) => x.category === "mom_baby").length,
+                  baseFilteredPromos.filter((x) => x.category === "mom_baby").length,
                 icon: Baby,
               },
               {
                 id: "fashion",
                 label: "Làm đẹp",
-                count: PINNED_PROMOS.filter((x) => x.category === "fashion").length,
+                count: baseFilteredPromos.filter((x) => x.category === "fashion").length,
                 icon: Tag,
               },
               {
                 id: "travel",
                 label: "Du lịch",
-                count: PINNED_PROMOS.filter((x) => x.category === "travel").length,
+                count: baseFilteredPromos.filter((x) => x.category === "travel").length,
                 icon: Plane,
               },
               {
@@ -771,7 +805,9 @@ export default function DealHub({ catalog }: Props) {
         {!hasAnyVisible && (
           <div className="mt-8 rounded-3xl border border-zinc-200 bg-white px-6 py-14 text-center">
             <p className="font-display text-base font-bold text-zinc-900">
-              Không tìm thấy ưu đãi khớp từ khóa &ldquo;{query}&rdquo;
+              {query.trim()
+                ? `Không tìm thấy ưu đãi khớp từ khóa “${query.trim()}”`
+                : "Không có ưu đãi nào khớp bộ lọc hiện tại"}
             </p>
             <p className="mt-1 text-sm text-zinc-500">
               Thử xóa bộ lọc hoặc tìm từ khóa khác như Highlands, Samsung, Official...
@@ -1064,10 +1100,7 @@ export default function DealHub({ catalog }: Props) {
                 </p>
                 <button
                   type="button"
-                  onClick={() => {
-                    setQuery("");
-                    setVoucherFilter("all");
-                  }}
+                  onClick={resetAllFilters}
                   className="mt-4 rounded-full bg-zinc-950 px-5 py-2 text-xs font-bold text-white"
                 >
                   Đặt lại bộ lọc
@@ -1387,50 +1420,81 @@ export default function DealHub({ catalog }: Props) {
           <aside className="relative z-10 flex h-full w-full max-w-md flex-col bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
               <span className="font-display text-sm font-extrabold text-zinc-950">
-                Deal đã lưu ({savedIds.length})
+                Deal đã lưu ({visibleSavedCount})
               </span>
-              <button
-                type="button"
-                onClick={() => setSavedOpen(false)}
-                className="rounded-lg border border-zinc-200 p-1.5 text-zinc-500 hover:text-zinc-950"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                {visibleSavedCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearAllSaved}
+                    className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-bold text-zinc-500 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Xóa tất cả</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSavedOpen(false)}
+                  aria-label="Đóng danh sách đã lưu"
+                  className="rounded-lg border border-zinc-200 p-1.5 text-zinc-500 hover:text-zinc-950"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
             <div className="flex-1 space-y-3 overflow-y-auto p-5">
-              {savedPromos.length === 0 &&
-                savedProducts.length === 0 &&
-                savedVouchers.length === 0 ? (
+              {visibleSavedCount === 0 ? (
                 <div className="py-12 text-center text-sm text-zinc-500">
                   Chưa có deal nào được lưu. Bấm biểu tượng Bookmark trên bất kỳ deal nào để ghim
                   dùng sau!
                 </div>
               ) : (
                 <>
-                  {savedPromos.map((promo) => (
-                    <div
-                      key={promo.id}
-                      className="flex items-center gap-3 rounded-xl border border-amber-200 bg-[#FFFBF5] p-3"
-                    >
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#B22830] text-white">
-                        <Coffee className="h-5 w-5" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-xs font-bold text-zinc-900">
-                          {promo.brand}
-                        </div>
-                        <div className="truncate text-xs text-zinc-500">{promo.title}</div>
-                      </div>
-                      <a
-                        href={promo.aff_link}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="rounded-lg bg-[#B22830] px-3 py-1.5 text-xs font-bold text-white"
+                  {savedPromos.map((promo) => {
+                    const PromoIcon =
+                      promo.category === "tech"
+                        ? Laptop
+                        : promo.category === "mom_baby"
+                          ? Baby
+                          : promo.category === "fashion"
+                            ? Tag
+                            : promo.category === "travel"
+                              ? Plane
+                              : Coffee;
+                    return (
+                      <div
+                        key={promo.id}
+                        className="flex items-center gap-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3"
                       >
-                        Nhận
-                      </a>
-                    </div>
-                  ))}
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-zinc-950 text-white">
+                          <PromoIcon className="h-5 w-5" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-xs font-bold text-zinc-900">
+                            {promo.brand}
+                          </div>
+                          <div className="truncate text-xs text-zinc-500">{promo.title}</div>
+                        </div>
+                        <a
+                          href={promo.aff_link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="shrink-0 rounded-lg bg-[#FF4D1C] px-3 py-1.5 text-xs font-bold text-white"
+                        >
+                          Nhận
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => toggleSave(`f:${promo.id}`)}
+                          aria-label={`Bỏ lưu ${promo.brand}`}
+                          className="shrink-0 rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-900"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
                   {savedProducts.map((p) => (
                     <div
                       key={p.id}
@@ -1439,7 +1503,7 @@ export default function DealHub({ catalog }: Props) {
                       <img
                         src={p.image}
                         alt={p.name}
-                        className="h-12 w-12 rounded-lg bg-zinc-50 object-contain p-1"
+                        className="h-12 w-12 shrink-0 rounded-lg bg-zinc-50 object-contain p-1"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-xs font-bold text-zinc-900">{p.name}</div>
@@ -1451,10 +1515,18 @@ export default function DealHub({ catalog }: Props) {
                         href={p.aff_link}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="rounded-lg bg-zinc-950 px-3 py-1.5 text-xs font-bold text-white"
+                        className="shrink-0 rounded-lg bg-zinc-950 px-3 py-1.5 text-xs font-bold text-white"
                       >
                         Mở
                       </a>
+                      <button
+                        type="button"
+                        onClick={() => toggleSave(`p:${p.id}`)}
+                        aria-label={`Bỏ lưu ${p.name}`}
+                        className="shrink-0 rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   ))}
                   {savedVouchers.map(({ voucher, meta }) => (
@@ -1462,7 +1534,7 @@ export default function DealHub({ catalog }: Props) {
                       key={voucher.id}
                       className="flex items-center gap-3 rounded-xl border border-zinc-200 p-3"
                     >
-                      <span className="rounded-lg bg-[#FFF1EC] px-2.5 py-1.5 font-display text-xs font-extrabold text-[#FF4D1C]">
+                      <span className="shrink-0 rounded-lg bg-[#FFF1EC] px-2.5 py-1.5 font-display text-xs font-extrabold text-[#FF4D1C]">
                         {meta.badge}
                       </span>
                       <div className="min-w-0 flex-1">
@@ -1476,9 +1548,17 @@ export default function DealHub({ catalog }: Props) {
                       <button
                         type="button"
                         onClick={() => copyAndGo(voucher.coupon_code, voucher.aff_link)}
-                        className="rounded-lg bg-[#FF4D1C] px-3 py-1.5 text-xs font-bold text-white"
+                        className="shrink-0 rounded-lg bg-[#FF4D1C] px-3 py-1.5 text-xs font-bold text-white"
                       >
                         Dùng
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleSave(`v:${voucher.id}`)}
+                        aria-label={`Bỏ lưu ${voucher.shop_name}`}
+                        className="shrink-0 rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900"
+                      >
+                        <X className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   ))}

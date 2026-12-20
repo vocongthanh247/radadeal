@@ -1,17 +1,34 @@
 #!/usr/bin/env node
 /**
- * E2E Verification Script for Rada Deal (web/out)
- * - Verifies all static routes (/, /d/<slug>/, /assets/avatar.jpg, /data/catalog.json) return HTTP 200
- * - Verifies catalog.json schema & non-empty content
- * - Optionally checks live outbound affiliate links (--check-outbound) to catch unapproved campaigns (404/500)
+ * Comprehensive E2E Verification Script for Rada Deal (web/out)
+ *
+ * Layer 1 (Static & Link Hygiene):
+ *   - Verifies catalog.json schema & non-empty content
+ *   - Enforces 100% of product links use deep_link/v6 (never broken legacy go.isclix.com)
+ *   - Verifies all core static routes & every generated /d/<slug>/ page return HTTP 200
+ *
+ * Layer 2 (Real Headless Chrome Interactive E2E via playwright-core):
+ *   - Case 1: Zero console/page errors & zero horizontal overflow (Desktop 1280x800 + Mobile 390x844)
+ *   - Case 2: All 7 category tabs (Tất cả, Ăn uống, Công nghệ, Mẹ & Bé, Làm đẹp, Du lịch, Mã giảm giá)
+ *   - Case 3: Faceted filter combos (Mức giảm, Tầm giá, Official/Mall, Có mã Voucher), applied chips & empty state
+ *   - Case 4: Search & live tab-count synchronization
+ *   - Case 5: Stress test "Lưu nhiều" (save 40+ items -> reload persistence -> drawer scroll -> remove 1 -> clear all)
+ *   - Case 6: Corrupted & stale/expired localStorage resilience (no crash, no ghost badge count)
+ *   - Case 7: Quick-view voucher drawer & Escape key dismissal
+ *   - Case 8: Mobile filter drawer interaction (390x844)
+ *
+ * Layer 3 (Optional --check-outbound):
+ *   - Live HTTP check on outbound affiliate links
  */
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 
 const OUT_DIR = path.resolve("web/out");
 const CHECK_OUTBOUND = process.argv.includes("--check-outbound");
+const SKIP_BROWSER = process.argv.includes("--no-browser");
 
 function mimeType(filePath) {
   if (filePath.endsWith(".html")) return "text/html; charset=utf-8";
@@ -20,13 +37,15 @@ function mimeType(filePath) {
   if (filePath.endsWith(".css")) return "text/css";
   if (filePath.endsWith(".jpg") || filePath.endsWith(".jpeg")) return "image/jpeg";
   if (filePath.endsWith(".png")) return "image/png";
+  if (filePath.endsWith(".svg")) return "image/svg+xml";
+  if (filePath.endsWith(".woff2")) return "font/woff2";
   return "application/octet-stream";
 }
 
 function startStaticServer(rootDir) {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
-      const reqPath = (req.url || "/").split("?")[0];
+      const reqPath = decodeURIComponent((req.url || "/").split("?")[0]);
       let filePath = path.join(rootDir, reqPath);
       if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
         filePath = path.join(filePath, "index.html");
@@ -44,6 +63,251 @@ function startStaticServer(rootDir) {
       resolve({ server, baseUrl: `http://127.0.0.1:${addr.port}` });
     });
   });
+}
+
+function findChromeExecutable() {
+  const candidates = [
+    process.env.CHROME_PATH,
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+  ].filter(Boolean);
+  return candidates.find((p) => fs.existsSync(p)) || null;
+}
+
+async function runBrowserE2E(baseUrl, catalog) {
+  const chromePath = findChromeExecutable();
+  if (!chromePath) {
+    console.log("⚠️  No system Chrome/Chromium found — skipping browser E2E layer.");
+    return;
+  }
+
+  const require = createRequire(import.meta.url);
+  const { chromium } = require(path.resolve("web/node_modules/playwright-core"));
+
+  const browser = await chromium.launch({
+    executablePath: chromePath,
+    headless: true,
+    args: ["--no-sandbox", "--disable-setuid-sandbox"],
+  });
+
+  const pageErrors = [];
+  const consoleErrors = [];
+
+  try {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await context.newPage();
+
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+
+    await page.goto(baseUrl, { waitUntil: "networkidle" });
+    await page.waitForSelector("h1");
+
+    // Case 1: Desktop horizontal overflow check
+    const desktopOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+    );
+    assert.equal(desktopOverflow, false, "Desktop viewport has horizontal overflow");
+    console.log("✅ [Browser 1/8] Desktop layout loaded with zero horizontal overflow");
+
+    // Case 2: Category tabs
+    const tabChecks = [
+      { label: "Ăn uống", expectText: "Highlands Coffee" },
+      { label: "Công nghệ", expectText: "Hoàng Hà Mobile" },
+      { label: "Mẹ & Bé", expectText: "Con Cưng" },
+      { label: "Làm đẹp", expectText: "THEFACESHOP" },
+      { label: "Du lịch", expectText: "Trip.com" },
+      { label: "Mã giảm giá", expectText: "Kho mã giảm giá" },
+      { label: "Tất cả", expectText: "Ưu đãi Thương hiệu" },
+    ];
+    for (const tc of tabChecks) {
+      await page.locator("section button", { hasText: tc.label }).first().click();
+      await page.waitForTimeout(80);
+      const bodyText = await page.locator("main").innerText();
+      assert.ok(
+        bodyText.includes(tc.expectText),
+        `Tab "${tc.label}" missing expected content "${tc.expectText}"`
+      );
+    }
+    console.log("✅ [Browser 2/8] All 7 category tabs filter cleanly");
+
+    // Case 3: Faceted filters, applied chips, and clean empty state (no empty quotes "")
+    await page.locator("section button", { hasText: "≥ 50%" }).first().click();
+    await page.locator("section button", { hasText: "> 1TR" }).first().click();
+    await page.waitForTimeout(80);
+    const chipBarText = await page.locator("main").innerText();
+    assert.ok(chipBarText.includes("Giảm từ 50%+"), "Missing applied discount chip");
+    assert.ok(chipBarText.includes("Giá: Trên 1TR"), "Missing applied price chip");
+    assert.ok(!chipBarText.includes('từ khóa ""') && !chipBarText.includes("từ khóa “”"), "Empty-quote bug detected in empty state");
+    await page.locator("button", { hasText: "Xóa tất cả" }).first().click();
+    await page.waitForTimeout(80);
+    console.log("✅ [Browser 3/8] Faceted filters, applied chips & reset verified");
+
+    // Case 4: Search + tab count sync
+    const desktopSearch = page.locator('header input[type="search"]');
+    await desktopSearch.fill("khongtontai99999");
+    await page.waitForTimeout(80);
+    const emptyText = await page.locator("main").innerText();
+    assert.ok(emptyText.includes("khongtontai99999"), "Search empty state missing query text");
+    // "Tất cả" tab badge must drop to 0 when nothing matches
+    const allTabText = await page.locator("section button", { hasText: "Tất cả" }).first().innerText();
+    assert.ok(allTabText.includes("0"), `Expected "Tất cả" count 0 on unmatched search, got: ${allTabText}`);
+    await page.locator("button", { hasText: "Xem tất cả ưu đãi" }).click();
+    await page.waitForTimeout(80);
+    console.log("✅ [Browser 4/8] Search & dynamic tab-count sync verified");
+
+    // Case 5: Stress-test "Lưu nhiều" (save 40+ items across promos, products, vouchers)
+    const promoSaveBtns = page.locator('button[aria-label="Lưu ưu đãi"]');
+    const productSaveBtns = page.locator('button[aria-label="Lưu sản phẩm"]');
+    const voucherSaveBtns = page.locator('button[aria-label="Lưu mã"]');
+
+    const promoCount = await promoSaveBtns.count();
+    const productCount = await productSaveBtns.count();
+    const voucherCount = Math.min(await voucherSaveBtns.count(), 12);
+
+    for (let i = 0; i < promoCount; i++) await promoSaveBtns.nth(i).click();
+    for (let i = 0; i < productCount; i++) await productSaveBtns.nth(i).click();
+    for (let i = 0; i < voucherCount; i++) await voucherSaveBtns.nth(i).click();
+
+    const expectedTotalSaved = promoCount + productCount + voucherCount;
+    assert.ok(expectedTotalSaved >= 30, `Expected stress test >= 30 saved items, got ${expectedTotalSaved}`);
+
+    const savedNavBtn = page.locator("header button", { hasText: "Đã lưu" });
+    const navTextBeforeReload = await savedNavBtn.innerText();
+    assert.ok(
+      navTextBeforeReload.includes(String(expectedTotalSaved)),
+      `Expected navbar badge ${expectedTotalSaved}, got "${navTextBeforeReload}"`
+    );
+
+    // Reload to verify localStorage persistence
+    await page.reload({ waitUntil: "networkidle" });
+    const navTextAfterReload = await page.locator("header button", { hasText: "Đã lưu" }).innerText();
+    assert.ok(
+      navTextAfterReload.includes(String(expectedTotalSaved)),
+      `Expected persisted badge ${expectedTotalSaved} after reload, got "${navTextAfterReload}"`
+    );
+
+    // Open Saved Drawer & check scrollability + body scroll lock + zero overflow
+    await page.locator("header button", { hasText: "Đã lưu" }).click();
+    await page.waitForTimeout(100);
+    const drawerState = await page.evaluate(() => {
+      const aside = document.querySelector("aside");
+      const list = aside?.querySelector(".overflow-y-auto");
+      return {
+        bodyOverflow: document.body.style.overflow,
+        drawerText: aside?.textContent || "",
+        isScrollable: list ? list.scrollHeight > list.clientHeight : false,
+        horizontalOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      };
+    });
+    assert.equal(drawerState.bodyOverflow, "hidden", "Body scroll should be locked while drawer is open");
+    assert.ok(drawerState.drawerText.includes(`Deal đã lưu (${expectedTotalSaved})`), "Drawer header count mismatch");
+    assert.equal(drawerState.isScrollable, true, "Saved drawer with 40+ items must scroll cleanly");
+    assert.equal(drawerState.horizontalOverflow, false, "Saved drawer caused horizontal overflow");
+
+    // Remove 1 individual item inside Saved Drawer
+    await page.locator('aside button[aria-label^="Bỏ lưu"]').first().click();
+    await page.waitForTimeout(80);
+    const afterRemoveOne = await page.locator("aside").innerText();
+    assert.ok(
+      afterRemoveOne.includes(`Deal đã lưu (${expectedTotalSaved - 1})`),
+      "Removing single item in Saved Drawer did not decrement count"
+    );
+
+    // Clear all saved items
+    await page.locator("aside button", { hasText: "Xóa tất cả" }).click();
+    await page.waitForTimeout(80);
+    const afterClearAll = await page.locator("aside").innerText();
+    assert.ok(afterClearAll.includes("Deal đã lưu (0)"), "Clear all did not reset count to 0");
+    assert.ok(afterClearAll.includes("Chưa có deal nào được lưu"), "Clear all missing empty state");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(80);
+    console.log(`✅ [Browser 5/8] Stress-test "Lưu nhiều" (${expectedTotalSaved} items, reload, scroll, remove-1, clear-all) passed`);
+
+    // Case 6: Corrupted & stale/expired localStorage resilience
+    await page.evaluate(() => {
+      localStorage.setItem("radadeal_saved_v2", "{broken_json!!!");
+    });
+    await page.reload({ waitUntil: "networkidle" });
+    const badgeAfterCorrupt = await page.locator("header button", { hasText: "Đã lưu" }).innerText();
+    assert.ok(badgeAfterCorrupt.includes("0"), "Corrupted localStorage should gracefully fallback to 0");
+
+    const validProductId = catalog.products[0].id;
+    const validVoucherId = catalog.vouchers[0].id;
+    await page.evaluate(
+      ({ pid, vid }) => {
+        const dirty = [
+          `p:${pid}`,
+          `p:${pid}`, // duplicate
+          `v:${vid}`,
+          "p:expired-product-1",
+          "p:expired-product-2",
+          "v:expired-voucher-999",
+          "f:deleted-brand",
+          12345,
+          null,
+          "",
+        ];
+        localStorage.setItem("radadeal_saved_v2", JSON.stringify(dirty));
+      },
+      { pid: validProductId, vid: validVoucherId }
+    );
+    await page.reload({ waitUntil: "networkidle" });
+    const badgeAfterStale = await page.locator("header button", { hasText: "Đã lưu" }).innerText();
+    assert.ok(
+      badgeAfterStale.includes("2"),
+      `Expected visible saved count 2 (excluding stale/expired/duplicate IDs), got "${badgeAfterStale}"`
+    );
+    await page.evaluate(() => localStorage.removeItem("radadeal_saved_v2"));
+    console.log("✅ [Browser 6/8] Corrupted & stale localStorage resilience passed");
+
+    // Case 7: Quick-view voucher drawer + Escape key
+    await page.locator("section button", { hasText: "Mã giảm giá" }).first().click();
+    await page.waitForTimeout(80);
+    await page.locator("article").first().click();
+    await page.waitForTimeout(100);
+    assert.ok(
+      (await page.locator("aside").innerText()).includes("Chi tiết mã giảm giá"),
+      "Quick-view voucher drawer did not open"
+    );
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(80);
+    assert.equal(await page.locator("aside").count(), 0, "Escape did not close quick-view drawer");
+    console.log("✅ [Browser 7/8] Quick-view voucher drawer & Escape dismissal passed");
+
+    // Case 8: Mobile viewport (390x844) + Mobile Filter Drawer
+    const mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const mobilePage = await mobileCtx.newPage();
+    mobilePage.on("pageerror", (err) => pageErrors.push(`[mobile] ${err.message}`));
+    await mobilePage.goto(baseUrl, { waitUntil: "networkidle" });
+    const mobileOverflow = await mobilePage.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+    );
+    assert.equal(mobileOverflow, false, "Mobile viewport (390x844) has horizontal overflow");
+
+    await mobilePage.locator("button", { hasText: "Bộ lọc" }).click();
+    await mobilePage.waitForTimeout(100);
+    await mobilePage.locator("aside button", { hasText: "Giảm ≥ 15%" }).click();
+    await mobilePage.locator("aside button", { hasText: "Xem " }).click();
+    await mobilePage.waitForTimeout(80);
+    assert.ok(
+      (await mobilePage.locator("main").innerText()).includes("Giảm từ 15%+"),
+      "Mobile filter selection did not apply"
+    );
+    await mobileCtx.close();
+    console.log("✅ [Browser 8/8] Mobile viewport (390x844) & filter drawer passed");
+
+    assert.equal(pageErrors.length, 0, `Uncaught page errors: ${pageErrors.join("; ")}`);
+    assert.equal(consoleErrors.length, 0, `Console errors: ${consoleErrors.join("; ")}`);
+    console.log("✅ [Browser] Zero console errors & zero uncaught page errors");
+  } finally {
+    await browser.close();
+  }
 }
 
 async function main() {
@@ -94,7 +358,12 @@ async function main() {
     }
     console.log(`✅ Deal detail pages verified (${slugs.length} routes)`);
 
-    // 3. Optional live outbound affiliate link check
+    // 3. Real Headless Chrome interactive E2E tests
+    if (!SKIP_BROWSER) {
+      await runBrowserE2E(baseUrl, catalog);
+    }
+
+    // 4. Optional live outbound affiliate link check
     if (CHECK_OUTBOUND) {
       const sampleLinks = [
         ...catalog.products.slice(0, 2).map((p) => ({ label: `Product: ${p.name.slice(0, 30)}`, url: p.aff_link })),
@@ -108,7 +377,7 @@ async function main() {
         const body = await r.text();
         const is404Page = r.status >= 400 || /<title>\s*404\s*<\/title>/i.test(body);
         if (is404Page) {
-          console.error(`❌ Outbound link broken (${r.status}): ${item.label} -> ${r.url}`);
+          console.error(`❌ Outbound link broken (${r.status}): ${item.label} -> ${item.url}`);
           failures++;
         } else {
           console.log(`✅ Outbound link OK (${r.status}): ${item.label}`);
