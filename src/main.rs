@@ -50,13 +50,17 @@ enum Commands {
         #[arg(long, default_value_t = false)]
         publish: bool,
 
-        /// Publishing target when --publish is set
-        #[arg(short, long, value_enum, default_value_t = PublishTarget::Facebook)]
-        target: PublishTarget,
+        /// Publishing target(s) when --publish is set (comma-separated, e.g. facebook,threads,instagram)
+        #[arg(short, long, value_enum, value_delimiter = ',', default_values_t = [PublishTarget::Facebook])]
+        target: Vec<PublishTarget>,
 
         /// Ignore SQLite deduplication (useful for testing)
         #[arg(long, default_value_t = false)]
         force: bool,
+
+        /// Maximum number of new deals to actually publish per run (prevents spam)
+        #[arg(long)]
+        max_publish: Option<usize>,
     },
 
     /// Convert a product URL into an ACCESSTRADE affiliate tracking link
@@ -112,6 +116,7 @@ async fn main() -> Result<()> {
             publish,
             target,
             force,
+            max_publish,
         } => {
             let storage = DealStorage::open("deals.db")?;
             let base_url = std::env::var("SITE_BASE_URL")
@@ -128,6 +133,11 @@ async fn main() -> Result<()> {
 
             let mut processed = 0usize;
             for deal in &deals {
+                if let Some(cap) = max_publish
+                    && processed >= cap
+                {
+                    break;
+                }
                 let is_new = storage.record_if_new(deal)?;
                 if !is_new && !force {
                     continue;
@@ -136,63 +146,79 @@ async fn main() -> Result<()> {
 
                 println!("========================================");
                 if publish {
-                    match target {
-                        PublishTarget::Facebook => {
-                            let page_id = std::env::var("FB_PAGE_ID")
-                                .context("Missing FB_PAGE_ID in .env")?;
-                            let page_token = std::env::var("FB_PAGE_ACCESS_TOKEN")
-                                .context("Missing FB_PAGE_ACCESS_TOKEN in .env")?;
+                    for t in &target {
+                        match t {
+                            PublishTarget::Facebook => {
+                                let page_id = std::env::var("FB_PAGE_ID")
+                                    .context("Missing FB_PAGE_ID in .env")?;
+                                let page_token = std::env::var("FB_PAGE_ACCESS_TOKEN")
+                                    .context("Missing FB_PAGE_ACCESS_TOKEN in .env")?;
 
-                            println!("{}", publisher::format_fb_caption(deal));
-                            let post_id =
-                                publisher::publish_facebook_page(&page_id, &page_token, deal)
-                                    .await?;
-                            println!(
-                                "\n✅ Published to Facebook Page! Post ID: {post_id} (affiliate link dropped in 1st comment)"
-                            );
-                        }
-                        PublishTarget::Instagram => {
-                            let ig_id = std::env::var("IG_USER_ID")
-                                .context("Missing IG_USER_ID in .env")?;
-                            let page_token = std::env::var("FB_PAGE_ACCESS_TOKEN")
-                                .context("Missing FB_PAGE_ACCESS_TOKEN in .env")?;
+                                println!("{}", publisher::format_fb_caption(deal));
+                                match publisher::publish_facebook_page(&page_id, &page_token, deal)
+                                    .await
+                                {
+                                    Ok(post_id) => println!(
+                                        "\n✅ Published to Facebook Page! Post ID: {post_id} (affiliate link dropped in 1st comment)"
+                                    ),
+                                    Err(e) => eprintln!("\n⚠️ Facebook publish failed: {e}"),
+                                }
+                            }
+                            PublishTarget::Instagram => {
+                                let ig_id = std::env::var("IG_USER_ID")
+                                    .context("Missing IG_USER_ID in .env")?;
+                                let page_token = std::env::var("FB_PAGE_ACCESS_TOKEN")
+                                    .context("Missing FB_PAGE_ACCESS_TOKEN in .env")?;
 
-                            println!("{}", publisher::format_ig_caption(deal));
-                            let media_id =
-                                publisher::publish_instagram(&ig_id, &page_token, deal).await?;
-                            println!("\n✅ Published to Instagram! Media ID: {media_id}");
-                        }
-                        PublishTarget::Threads => {
-                            let threads_id = std::env::var("THREADS_USER_ID")
-                                .context("Missing THREADS_USER_ID in .env")?;
-                            let threads_token = std::env::var("THREADS_ACCESS_TOKEN")
-                                .context("Missing THREADS_ACCESS_TOKEN in .env")?;
+                                println!("{}", publisher::format_ig_caption(deal));
+                                match publisher::publish_instagram(&ig_id, &page_token, deal).await {
+                                    Ok(media_id) => {
+                                        println!("\n✅ Published to Instagram! Media ID: {media_id}")
+                                    }
+                                    Err(e) => eprintln!("\n⚠️ Instagram publish skipped/failed: {e}"),
+                                }
+                            }
+                            PublishTarget::Threads => {
+                                let threads_id = std::env::var("THREADS_USER_ID")
+                                    .context("Missing THREADS_USER_ID in .env")?;
+                                let threads_token = std::env::var("THREADS_ACCESS_TOKEN")
+                                    .context("Missing THREADS_ACCESS_TOKEN in .env")?;
 
-                            println!("{}", publisher::format_threads_post(deal));
-                            let post_id =
-                                publisher::publish_threads(&threads_id, &threads_token, deal)
-                                    .await?;
-                            println!("\n✅ Published to Threads! Post ID: {post_id}");
-                        }
-                        PublishTarget::Tiktok => {
-                            let tk_token = std::env::var("TIKTOK_ACCESS_TOKEN")
-                                .context("Missing TIKTOK_ACCESS_TOKEN in .env")?;
+                                println!("{}", publisher::format_threads_post(deal));
+                                match publisher::publish_threads(&threads_id, &threads_token, deal)
+                                    .await
+                                {
+                                    Ok(post_id) => println!(
+                                        "\n✅ Published to Threads! Post ID: {post_id} (link dropped in 1st reply)"
+                                    ),
+                                    Err(e) => eprintln!("\n⚠️ Threads publish failed: {e}"),
+                                }
+                            }
+                            PublishTarget::Tiktok => {
+                                let tk_token = std::env::var("TIKTOK_ACCESS_TOKEN")
+                                    .context("Missing TIKTOK_ACCESS_TOKEN in .env")?;
 
-                            println!("{}", publisher::format_tiktok_caption(deal));
-                            let publish_id =
-                                publisher::publish_tiktok_draft(&tk_token, deal).await?;
-                            println!("\n✅ Pushed to TikTok Inbox/Drafts! Publish ID: {publish_id}");
-                        }
-                        PublishTarget::Telegram => {
-                            let token = std::env::var("TELEGRAM_BOT_TOKEN")
-                                .context("Missing TELEGRAM_BOT_TOKEN in .env")?;
-                            let chat_id = std::env::var("TELEGRAM_CHAT_ID")
-                                .context("Missing TELEGRAM_CHAT_ID in .env")?;
+                                println!("{}", publisher::format_tiktok_caption(deal));
+                                match publisher::publish_tiktok_draft(&tk_token, deal).await {
+                                    Ok(publish_id) => println!(
+                                        "\n✅ Pushed to TikTok Inbox/Drafts! Publish ID: {publish_id}"
+                                    ),
+                                    Err(e) => eprintln!("\n⚠️ TikTok draft failed: {e}"),
+                                }
+                            }
+                            PublishTarget::Telegram => {
+                                let token = std::env::var("TELEGRAM_BOT_TOKEN")
+                                    .context("Missing TELEGRAM_BOT_TOKEN in .env")?;
+                                let chat_id = std::env::var("TELEGRAM_CHAT_ID")
+                                    .context("Missing TELEGRAM_CHAT_ID in .env")?;
 
-                            let post = publisher::format_post(deal);
-                            println!("{post}");
-                            publisher::send_telegram(&token, &chat_id, &post).await?;
-                            println!("\n✅ Sent to Telegram!");
+                                let post = publisher::format_post(deal);
+                                println!("{post}");
+                                match publisher::send_telegram(&token, &chat_id, &post).await {
+                                    Ok(()) => println!("\n✅ Sent to Telegram!"),
+                                    Err(e) => eprintln!("\n⚠️ Telegram send failed: {e}"),
+                                }
+                            }
                         }
                     }
                 } else {

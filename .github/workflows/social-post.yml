@@ -1,0 +1,66 @@
+name: Auto-Publish Social Deals (FB + Threads + IG)
+
+on:
+  schedule:
+    # Optimal Vietnam Time (ICT = UTC+7) posting windows:
+    # 10:30 ICT (03:30 UTC) — lunch & drink impulse window
+    - cron: "30 3 * * *"
+    # 20:00 ICT (13:00 UTC) — prime evening scrolling & shopping window
+    - cron: "0 13 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Preview only without publishing"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "social-post"
+  cancel-in-progress: false
+
+jobs:
+  publish-deal:
+    name: Publish 1 Fresh Deal to FB, Threads & IG
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Restore social dedup database (deals.db)
+        uses: actions/cache/restore@v4
+        with:
+          path: deals.db
+          key: social-dedup-${{ github.run_id }}
+          restore-keys: |
+            social-dedup-
+
+      - name: Run deal-engine social publisher (strictly 1 deal/slot)
+        env:
+          ACCESSTRADE_API_KEY: ${{ secrets.ACCESSTRADE_API_KEY }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_ACCESS_TOKEN: ${{ secrets.FB_PAGE_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
+          THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
+          SITE_BASE_URL: ${{ vars.SITE_BASE_URL || 'https://radadeal.pages.dev' }}
+        run: |
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            echo "🧪 Running in DRY RUN mode (no live post)"
+            cargo run --release -- coupons --limit 10 --max-publish 1 --target facebook,threads,instagram
+          else
+            cargo run --release -- coupons --limit 15 --max-publish 1 --publish --target facebook,threads,instagram
+          fi
+
+      - name: Save updated social dedup database (deals.db)
+        if: always() && github.event.inputs.dry_run != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: deals.db
+          key: social-dedup-${{ github.run_id }}
