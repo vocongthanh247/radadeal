@@ -343,8 +343,16 @@ export default function DealHub({ catalog }: Props) {
                   />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-bold uppercase tracking-wide text-blue-600">
-                    Tiki Chính Hãng
+                  <div
+                    className={`text-xs font-bold uppercase tracking-wide ${
+                      featuredProduct.merchant.toLowerCase().includes("cellphones")
+                        ? "text-red-600"
+                        : "text-blue-600"
+                    }`}
+                  >
+                    {featuredProduct.merchant.toLowerCase().includes("cellphones")
+                      ? "CellphoneS Chính Hãng"
+                      : "Tiki Chính Hãng"}
                   </div>
                   <h2 className="font-display mt-1 line-clamp-2 text-base font-bold leading-snug text-zinc-950">
                     {featuredProduct.name}
@@ -484,8 +492,16 @@ export default function DealHub({ catalog }: Props) {
                     </div>
 
                     <div className="flex flex-1 flex-col border-t border-zinc-100 p-4">
-                      <span className="text-[11px] font-bold uppercase tracking-wide text-blue-600">
-                        Tiki Trading
+                      <span
+                        className={`text-[11px] font-bold uppercase tracking-wide ${
+                          p.merchant.toLowerCase().includes("cellphones")
+                            ? "text-red-600"
+                            : "text-blue-600"
+                        }`}
+                      >
+                        {p.merchant.toLowerCase().includes("cellphones")
+                          ? "CellphoneS"
+                          : "Tiki Trading"}
                       </span>
                       <h3 className="mt-1 line-clamp-2 flex-1 text-sm font-semibold leading-snug text-zinc-900">
                         {p.name}

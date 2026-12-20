@@ -337,17 +337,22 @@ impl AccessTradeClient {
         Ok(deals)
     }
 
-    /// Fetch real discounted products from ACCESSTRADE Datafeeds.
+    /// Fetch real discounted products from ACCESSTRADE Datafeeds by domain or merchant.
     pub async fn fetch_products(
         &self,
-        domain: &str,
+        domain: Option<&str>,
+        merchant_query: Option<&str>,
         limit: usize,
     ) -> Result<Vec<ProductDeal>> {
         let approved_campaigns = self.approved_campaigns().await.unwrap_or_default();
         let fetch_limit = (limit * 2).clamp(20, 80);
-        let url = format!(
-            "{BASE_URL}/datafeeds?domain={domain}&status_discount=1&limit={fetch_limit}"
-        );
+        let mut url = format!("{BASE_URL}/datafeeds?status_discount=1&limit={fetch_limit}");
+        if let Some(d) = domain {
+            url.push_str(&format!("&domain={d}"));
+        }
+        if let Some(m) = merchant_query {
+            url.push_str(&format!("&merchant={m}"));
+        }
         let resp = self.http.get(&url).send().await.context("Request failed")?;
         let status = resp.status();
         let body = resp.text().await.context("Failed to read response body")?;
@@ -394,10 +399,22 @@ impl AccessTradeClient {
             let merchant_str = item
                 .get("merchant")
                 .and_then(|v| v.as_str())
-                .unwrap_or(domain)
+                .or(merchant_query)
+                .or(domain)
+                .unwrap_or("unknown")
                 .to_string();
+            let domain_str = item
+                .get("domain")
+                .and_then(|v| v.as_str())
+                .or(domain)
+                .unwrap_or("")
+                .to_string();
+            let m_key = merchant_str.to_lowercase();
+            let cid = approved_campaigns
+                .get(&m_key)
+                .or_else(|| approved_campaigns.get(&format!("{m_key}_cps")));
             let aff_link = if !origin_url.is_empty() {
-                if let Some(cid) = approved_campaigns.get(&merchant_str.to_lowercase()) {
+                if let Some(cid) = cid {
                     upgrade_to_v6_deeplink(&aff_link_raw, &origin_url, cid)
                 } else {
                     aff_link_raw
@@ -441,7 +458,7 @@ impl AccessTradeClient {
                 id: raw_id.to_string(),
                 slug,
                 merchant: merchant_str,
-                domain: domain.to_string(),
+                domain: domain_str,
                 name,
                 price,
                 sale_price,

@@ -241,7 +241,15 @@ async fn main() -> Result<()> {
             for v in &mut vouchers {
                 v.short_link = Some(site::deal_public_url(&base_url, v));
             }
-            let products = client.fetch_products("tiki.vn", 20).await.unwrap_or_default();
+            let mut products = client
+                .fetch_products(None, Some("cellphones"), 12)
+                .await
+                .unwrap_or_default();
+            let tiki_products = client
+                .fetch_products(Some("tiki.vn"), None, 12)
+                .await
+                .unwrap_or_default();
+            products.extend(tiki_products);
 
             let out_path = Path::new(&out);
             if let Some(parent) = out_path.parent() {
