@@ -2,8 +2,8 @@ name: Refresh Deals & Sync to Cloudflare Pages
 
 on:
   schedule:
-    # Auto-refresh deals from ACCESSTRADE every 3 hours (UTC)
-    - cron: "0 */3 * * *"
+    # Auto-refresh deals from ACCESSTRADE every 3 hours (off-minute :11 avoids :00 queue drops)
+    - cron: "11 */3 * * *"
   workflow_dispatch:
 
 permissions:

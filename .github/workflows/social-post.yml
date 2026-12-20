@@ -2,13 +2,13 @@ name: Auto-Publish Social Deals (twitter/the-algorithm Pacing)
 
 on:
   schedule:
-    # Optimal Vietnam Time (ICT = UTC+7) — 4.5–5h spacing prevents Author Diversity Decay:
-    # 10:30 ICT (03:30 UTC) — 1 HD Product Deal (/p/<slug>/)
-    - cron: "30 3 * * *"
-    # 15:00 ICT (08:00 UTC) — High-density Top 3 Voucher Digest (no blurry logos, no link spam)
-    - cron: "0 8 * * *"
-    # 20:00 ICT (13:00 UTC) — 1 HD Product Deal (/p/<slug>/)
-    - cron: "0 13 * * *"
+    # Optimal Vietnam Time (ICT = UTC+7) — off-minute schedules avoid GitHub Actions :00/:30 queue drops:
+    # 10:17 ICT (03:17 UTC) — 1 HD Product Deal (/p/<slug>/)
+    - cron: "17 3 * * *"
+    # 15:13 ICT (08:13 UTC) — High-density Top 3 Voucher Digest (no blurry logos, no link spam)
+    - cron: "13 8 * * *"
+    # 20:07 ICT (13:07 UTC) — 1 HD Product Deal (/p/<slug>/)
+    - cron: "7 13 * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -63,7 +63,7 @@ jobs:
         run: |
           MODE="${{ github.event.inputs.mode }}"
           if [ -z "$MODE" ]; then
-            if [ "${{ github.event.schedule }}" = "0 8 * * *" ]; then
+            if [ "${{ github.event.schedule }}" = "13 8 * * *" ]; then
               MODE="digest"
             else
               MODE="product"
