@@ -201,8 +201,35 @@ export default function DealHub({ catalog }: Props) {
   };
 
   const q = query.trim().toLowerCase();
+  const isPureBrandTab =
+    category === "fnb" || category === "fashion" || category === "travel";
+  const supportsPriceFacet =
+    category === "all" || category === "tech" || category === "mom_baby";
+  const supportsVoucherFacet = category === "all" || category === "vouchers";
+
+  const handleCategoryChange = (next: CategoryTab) => {
+    setCategory(next);
+    if (next === "fnb" || next === "fashion" || next === "travel") {
+      setMinDiscount(0);
+      setPriceBucket("all");
+      setOnlyOfficial(false);
+      setOnlyWithCode(false);
+      setVoucherFilter("all");
+    } else if (next === "tech" || next === "mom_baby") {
+      setOnlyOfficial(false);
+      setOnlyWithCode(false);
+      setVoucherFilter("all");
+    } else if (next === "vouchers") {
+      setPriceBucket("all");
+    }
+  };
+
+  // Brand promos don't have fixed % discounts, product prices, or manual coupon codes.
+  // Hide them whenever a strict product/voucher facet is active so matching results appear immediately at the top.
+  const hidePromosByFacet = minDiscount > 0 || priceBucket !== "all" || onlyWithCode;
 
   const baseFilteredPromos = useMemo(() => {
+    if (hidePromosByFacet) return [];
     if (!q) return PINNED_PROMOS;
     return PINNED_PROMOS.filter(
       (item) =>
@@ -211,7 +238,7 @@ export default function DealHub({ catalog }: Props) {
         item.subtitle.toLowerCase().includes(q) ||
         item.categoryLabel.toLowerCase().includes(q)
     );
-  }, [q]);
+  }, [q, hidePromosByFacet]);
 
   const filteredPromos = useMemo(() => {
     if (category === "vouchers") return [];
@@ -227,6 +254,8 @@ export default function DealHub({ catalog }: Props) {
   };
 
   const baseFilteredProducts = useMemo(() => {
+    // Products don't have manual voucher codes; hide them when user specifically asks for copyable codes.
+    if (onlyWithCode) return [];
     const list = catalog.products.filter((p) => {
       if (minDiscount > 0 && p.discount_pct < minDiscount) return false;
       if (!matchesPriceBucket(p.sale_price, priceBucket)) return false;
@@ -244,7 +273,7 @@ export default function DealHub({ catalog }: Props) {
       return [...list].sort((a, b) => a.sale_price - b.sale_price);
     }
     return list;
-  }, [catalog.products, q, sortMode, minDiscount, priceBucket]);
+  }, [catalog.products, q, sortMode, minDiscount, priceBucket, onlyWithCode]);
 
   const filteredProducts = useMemo(() => {
     if (category === "all") return baseFilteredProducts;
@@ -266,10 +295,10 @@ export default function DealHub({ catalog }: Props) {
     }));
   }, [catalog.vouchers]);
 
-  const filteredVouchers = useMemo(() => {
-    const list = enrichedVouchers.filter(({ voucher, meta }) => {
-      if (voucherFilter === "shopee" && voucher.merchant.toLowerCase() !== "shopee") return false;
-      if (voucherFilter === "tikivn" && voucher.merchant.toLowerCase() !== "tikivn") return false;
+  const baseFilteredVouchers = useMemo(() => {
+    // Vouchers don't have product prices; hide them when user filters by product price range.
+    if (priceBucket !== "all") return [];
+    return enrichedVouchers.filter(({ voucher, meta }) => {
       if ((voucherFilter === "official" || onlyOfficial) && !meta.isOfficial) return false;
       if (onlyWithCode && !voucher.coupon_code) return false;
       if (minDiscount > 0 && (meta.discountPct === null || meta.discountPct < minDiscount)) {
@@ -282,6 +311,14 @@ export default function DealHub({ catalog }: Props) {
         (voucher.coupon_code || "").toLowerCase().includes(q)
       );
     });
+  }, [enrichedVouchers, voucherFilter, q, minDiscount, onlyOfficial, onlyWithCode, priceBucket]);
+
+  const filteredVouchers = useMemo(() => {
+    const list = baseFilteredVouchers.filter(({ voucher }) => {
+      if (voucherFilter === "shopee" && voucher.merchant.toLowerCase() !== "shopee") return false;
+      if (voucherFilter === "tikivn" && voucher.merchant.toLowerCase() !== "tikivn") return false;
+      return true;
+    });
     if (sortMode === "discount") {
       return [...list].sort((a, b) => b.meta.score - a.meta.score);
     }
@@ -291,7 +328,7 @@ export default function DealHub({ catalog }: Props) {
       );
     }
     return list;
-  }, [enrichedVouchers, voucherFilter, q, sortMode, minDiscount, onlyOfficial, onlyWithCode]);
+  }, [baseFilteredVouchers, voucherFilter, sortMode]);
 
   const activeFilterChips = useMemo(() => {
     const chips: { key: string; label: string; clear: () => void }[] = [];
@@ -369,13 +406,12 @@ export default function DealHub({ catalog }: Props) {
   );
   const visibleSavedCount = savedPromos.length + savedProducts.length + savedVouchers.length;
 
-  const shopeeCount = catalog.vouchers.filter(
-    (v) => v.merchant.toLowerCase() === "shopee"
+  const shopeeCount = baseFilteredVouchers.filter(
+    ({ voucher }) => voucher.merchant.toLowerCase() === "shopee"
   ).length;
-  const tikiCount = catalog.vouchers.filter(
-    (v) => v.merchant.toLowerCase() === "tikivn"
+  const tikiCount = baseFilteredVouchers.filter(
+    ({ voucher }) => voucher.merchant.toLowerCase() === "tikivn"
   ).length;
-  const officialCount = enrichedVouchers.filter((x) => x.meta.isOfficial).length;
 
   const techProductCount = baseFilteredProducts.filter(
     (p) => getProductCategory(p) === "tech"
@@ -384,14 +420,18 @@ export default function DealHub({ catalog }: Props) {
     (p) => getProductCategory(p) === "mom_baby"
   ).length;
 
-  const totalCount =
-    filteredPromos.length + filteredProducts.length + filteredVouchers.length;
-
   const showPromos = filteredPromos.length > 0;
   const showProducts =
     (category === "all" || category === "tech" || category === "mom_baby") &&
     filteredProducts.length > 0;
-  const showVouchers = category === "all" || category === "vouchers";
+  const showVouchers =
+    (category === "all" || category === "vouchers") &&
+    (filteredVouchers.length > 0 || (category === "vouchers" && priceBucket === "all"));
+
+  const totalCount =
+    filteredPromos.length +
+    filteredProducts.length +
+    (category === "all" || category === "vouchers" ? filteredVouchers.length : 0);
 
   const hasAnyVisible =
     showPromos || showProducts || (showVouchers && filteredVouchers.length > 0);
@@ -647,7 +687,7 @@ export default function DealHub({ catalog }: Props) {
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => setCategory(t.id as CategoryTab)}
+                  onClick={() => handleCategoryChange(t.id as CategoryTab)}
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-bold transition ${active
                       ? "bg-white text-zinc-950 shadow-xs"
                       : "text-zinc-500 hover:text-zinc-900"
@@ -664,117 +704,146 @@ export default function DealHub({ catalog }: Props) {
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setFilterDrawerOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm font-bold text-zinc-800 transition hover:border-zinc-900 md:hidden"
-            >
-              <SlidersHorizontal className="h-4 w-4 text-[#FF4D1C]" />
-              <span>Bộ lọc</span>
-              {activeFilterChips.length > 0 && (
-                <span className="rounded-full bg-[#FF4D1C] px-1.5 py-0.5 text-[11px] font-extrabold text-white">
-                  {activeFilterChips.length}
+            {!isPureBrandTab && (
+              <button
+                type="button"
+                onClick={() => setFilterDrawerOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm font-bold text-zinc-800 transition hover:border-zinc-900 md:hidden"
+              >
+                <SlidersHorizontal className="h-4 w-4 text-[#FF4D1C]" />
+                <span>Bộ lọc</span>
+                {activeFilterChips.length > 0 && (
+                  <span className="rounded-full bg-[#FF4D1C] px-1.5 py-0.5 text-[11px] font-extrabold text-white">
+                    {activeFilterChips.length}
+                  </span>
+                )}
+              </button>
+            )}
+            {!isPureBrandTab && (
+              <>
+                <SlidersHorizontal className="hidden h-4 w-4 text-zinc-400 md:block" />
+                <select
+                  value={sortMode}
+                  onChange={(e) => setSortMode(e.target.value as SortMode)}
+                  className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm font-semibold text-zinc-800 focus:border-zinc-900 focus:outline-none"
+                  aria-label="Sắp xếp"
+                >
+                  <option value="featured">Đề xuất hôm nay</option>
+                  <option value="discount">Giảm sâu nhất</option>
+                  {supportsPriceFacet && <option value="price-asc">Giá thấp đến cao</option>}
+                  {supportsVoucherFacet && <option value="expiry">Sắp hết hạn</option>}
+                </select>
+              </>
+            )}
+          </div>
+        </section>
+
+        {/* Desktop Contextual Faceted Filter Bar (only shown on tabs with filterable products/vouchers) */}
+        {!isPureBrandTab && (
+          <section className="mt-4 hidden flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl border border-zinc-200/80 bg-white px-4 py-3 shadow-xs md:flex">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+              {/* Discount % Buckets */}
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-400">
+                  Mức giảm
                 </span>
+                <div className="flex items-center gap-1">
+                  {([0, 15, 30, 50] as DiscountBucket[]).map((pct) => (
+                    <button
+                      key={pct}
+                      type="button"
+                      onClick={() => setMinDiscount(pct)}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${minDiscount === pct
+                          ? "bg-[#FF4D1C] text-white"
+                          : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-950"
+                        }`}
+                    >
+                      {pct === 0 ? "Tất cả" : `≥ ${pct}%`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Price Range Buckets (Products only) */}
+              {supportsPriceFacet && (
+                <>
+                  <div className="h-5 w-px bg-zinc-200" />
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-400">
+                      Tầm giá
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {(
+                        [
+                          { id: "all", label: "Mọi giá" },
+                          { id: "under300k", label: "< 300K" },
+                          { id: "300k-1m", label: "300K – 1TR" },
+                          { id: "over1m", label: "> 1TR" },
+                        ] as { id: PriceBucket; label: string }[]
+                      ).map((b) => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => {
+                            setPriceBucket(b.id);
+                            if (b.id !== "all") setOnlyWithCode(false);
+                          }}
+                          className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${priceBucket === b.id
+                              ? "bg-zinc-950 text-white"
+                              : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-950"
+                            }`}
+                        >
+                          {b.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
               )}
-            </button>
-            <SlidersHorizontal className="hidden h-4 w-4 text-zinc-400 md:block" />
-            <select
-              value={sortMode}
-              onChange={(e) => setSortMode(e.target.value as SortMode)}
-              className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm font-semibold text-zinc-800 focus:border-zinc-900 focus:outline-none"
-              aria-label="Sắp xếp"
-            >
-              <option value="featured">Đề xuất hôm nay</option>
-              <option value="discount">Giảm sâu nhất</option>
-              <option value="price-asc">Giá thấp đến cao</option>
-              <option value="expiry">Sắp hết hạn</option>
-            </select>
-          </div>
-        </section>
 
-        {/* Desktop Faceted Filter Bar (Baymard / Slickdeals Pattern) */}
-        <section className="mt-4 hidden flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-zinc-200/80 bg-white px-4 py-3 shadow-xs md:flex">
-          {/* Discount % Buckets */}
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-400">
-              Mức giảm
-            </span>
-            <div className="flex items-center gap-1">
-              {([0, 15, 30, 50] as DiscountBucket[]).map((pct) => (
-                <button
-                  key={pct}
-                  type="button"
-                  onClick={() => setMinDiscount(pct)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${minDiscount === pct
-                      ? "bg-[#FF4D1C] text-white"
-                      : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-950"
-                    }`}
-                >
-                  {pct === 0 ? "Tất cả" : `≥ ${pct}%`}
-                </button>
-              ))}
+              {/* Quick Trust & Voucher Toggles (Vouchers / All) */}
+              {supportsVoucherFacet && (
+                <>
+                  <div className="h-5 w-px bg-zinc-200" />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setOnlyOfficial((v) => !v)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${onlyOfficial
+                          ? "border-zinc-950 bg-zinc-950 text-white"
+                          : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-900"
+                        }`}
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+                      <span>Official / Mall</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOnlyWithCode((v) => {
+                          const next = !v;
+                          if (next) setPriceBucket("all");
+                          return next;
+                        });
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${onlyWithCode
+                          ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
+                          : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-900"
+                        }`}
+                    >
+                      <Ticket className="h-3.5 w-3.5" />
+                      <span>Có mã Voucher</span>
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
-          </div>
 
-          <div className="h-5 w-px bg-zinc-200" />
-
-          {/* Price Range Buckets */}
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-400">
-              Tầm giá
+            <span className="tabular-nums text-xs font-bold text-zinc-500">
+              {totalCount} kết quả
             </span>
-            <div className="flex items-center gap-1">
-              {(
-                [
-                  { id: "all", label: "Mọi giá" },
-                  { id: "under300k", label: "< 300K" },
-                  { id: "300k-1m", label: "300K – 1TR" },
-                  { id: "over1m", label: "> 1TR" },
-                ] as { id: PriceBucket; label: string }[]
-              ).map((b) => (
-                <button
-                  key={b.id}
-                  type="button"
-                  onClick={() => setPriceBucket(b.id)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${priceBucket === b.id
-                      ? "bg-zinc-950 text-white"
-                      : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-950"
-                    }`}
-                >
-                  {b.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="h-5 w-px bg-zinc-200" />
-
-          {/* Quick Trust & Format Toggles */}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setOnlyOfficial((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${onlyOfficial
-                  ? "border-zinc-950 bg-zinc-950 text-white"
-                  : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-900"
-                }`}
-            >
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-              <span>Official / Mall</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setOnlyWithCode((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${onlyWithCode
-                  ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
-                  : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-900"
-                }`}
-            >
-              <Ticket className="h-3.5 w-3.5" />
-              <span>Có mã Voucher</span>
-            </button>
-          </div>
-        </section>
+          </section>
+        )}
 
         {/* Applied Filter Chips (Baymard Gold Standard) */}
         {activeFilterChips.length > 0 && (
@@ -1070,10 +1139,9 @@ export default function DealHub({ catalog }: Props) {
 
               <div className="flex flex-wrap items-center gap-1.5">
                 {[
-                  { id: "all", label: "Tất cả", count: catalog.vouchers.length },
+                  { id: "all", label: "Tất cả", count: baseFilteredVouchers.length },
                   { id: "shopee", label: "Shopee", count: shopeeCount },
-                  { id: "tikivn", label: "Tiki", count: tikiCount },
-                  { id: "official", label: "Official Store", count: officialCount },
+                  ...(tikiCount > 0 ? [{ id: "tikivn", label: "Tiki", count: tikiCount }] : []),
                 ].map((f) => (
                   <button
                     key={f.id}

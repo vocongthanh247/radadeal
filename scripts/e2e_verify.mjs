@@ -136,7 +136,35 @@ async function runBrowserE2E(baseUrl, catalog) {
     }
     console.log("✅ [Browser 2/8] All 7 category tabs filter cleanly");
 
-    // Case 3: Faceted filters, applied chips, and clean empty state (no empty quotes "")
+    // Case 3: Strict Faceted Filters (real filtering, no unrelated brand promos blocking the top)
+    // 3a. Pure brand tab ("Du lịch") should NOT show irrelevant price/discount filter bar
+    await page.locator("section button", { hasText: "Du lịch" }).first().click();
+    await page.waitForTimeout(80);
+    assert.equal(
+      await page.locator("section button", { hasText: "< 300K" }).count(),
+      0,
+      'Pure brand tab "Du lịch" should hide irrelevant product price filters'
+    );
+    await page.locator("section button", { hasText: "Tất cả" }).first().click();
+    await page.waitForTimeout(80);
+
+    // 3b. Clicking "< 300K" must hide brand promos & vouchers and ONLY show products < 300K
+    await page.locator("section button", { hasText: "< 300K" }).first().click();
+    await page.waitForTimeout(80);
+    const under300Text = await page.locator("main").innerText();
+    assert.ok(!under300Text.includes("Ưu đãi Thương hiệu"), "< 300K should hide unpriced brand promos");
+    assert.ok(!under300Text.includes("Kho mã giảm giá"), "< 300K should hide unpriced vouchers");
+    assert.ok(under300Text.includes("Sản phẩm chính hãng"), "< 300K should show matching products right at top");
+
+    // 3c. Clicking "Có mã Voucher" must switch off price filter, hide products/promos, and ONLY show vouchers
+    await page.locator("section button", { hasText: "Có mã Voucher" }).first().click();
+    await page.waitForTimeout(80);
+    const withCodeText = await page.locator("main").innerText();
+    assert.ok(!withCodeText.includes("Ưu đãi Thương hiệu"), "Có mã Voucher should hide brand promos");
+    assert.ok(!withCodeText.includes("Sản phẩm chính hãng"), "Có mã Voucher should hide products");
+    assert.ok(withCodeText.includes("Kho mã giảm giá"), "Có mã Voucher should show vouchers right at top");
+
+    // 3d. Impossible combo (≥ 50% + > 1TR) -> verify applied chips & clean empty state (no empty quotes "")
     await page.locator("section button", { hasText: "≥ 50%" }).first().click();
     await page.locator("section button", { hasText: "> 1TR" }).first().click();
     await page.waitForTimeout(80);
@@ -146,7 +174,7 @@ async function runBrowserE2E(baseUrl, catalog) {
     assert.ok(!chipBarText.includes('từ khóa ""') && !chipBarText.includes("từ khóa “”"), "Empty-quote bug detected in empty state");
     await page.locator("button", { hasText: "Xóa tất cả" }).first().click();
     await page.waitForTimeout(80);
-    console.log("✅ [Browser 3/8] Faceted filters, applied chips & reset verified");
+    console.log("✅ [Browser 3/8] Strict faceted filters, contextual bar, chips & reset verified");
 
     // Case 4: Search + tab count sync
     const desktopSearch = page.locator('header input[type="search"]');
