@@ -148,12 +148,12 @@ async function runBrowserE2E(baseUrl, catalog) {
     }
     console.log("✅ [Browser 2/8] All 7 category tabs filter cleanly");
 
-    // Case 3: Strict Faceted Filters (real filtering, no unrelated brand promos blocking the top)
-    // 3a. Pure brand tab ("Du lịch") should NOT show irrelevant price/discount filter bar
+    // Case 3: Strict Faceted Filters (Hoàng Hà left sticky <aside> sidebar)
+    // 3a. Pure brand tab ("Du lịch") should NOT show irrelevant price/discount filter sidebar
     await page.locator("section button", { hasText: "Du lịch" }).first().click();
     await page.waitForTimeout(80);
     assert.equal(
-      await page.locator("section button", { hasText: "< 300K" }).count(),
+      await page.locator("aside button", { hasText: "< 300K" }).count(),
       0,
       'Pure brand tab "Du lịch" should hide irrelevant product price filters'
     );
@@ -161,7 +161,7 @@ async function runBrowserE2E(baseUrl, catalog) {
     await page.waitForTimeout(80);
 
     // 3b. Clicking "< 300K" must hide brand promos & vouchers and ONLY show products < 300K
-    await page.locator("section button", { hasText: "< 300K" }).first().click();
+    await page.locator("aside button", { hasText: "< 300K" }).first().click();
     await page.waitForTimeout(80);
     const under300Text = await page.locator("main").innerText();
     assert.ok(!under300Text.includes("Ưu đãi Thương hiệu"), "< 300K should hide unpriced brand promos");
@@ -169,7 +169,7 @@ async function runBrowserE2E(baseUrl, catalog) {
     assert.ok(under300Text.includes("Sản phẩm chính hãng"), "< 300K should show matching products right at top");
 
     // 3c. Clicking "Có mã Voucher" must switch off price filter, hide products/promos, and ONLY show vouchers
-    await page.locator("section button", { hasText: "Có mã Voucher" }).first().click();
+    await page.locator("aside button", { hasText: "Có mã Voucher" }).first().click();
     await page.waitForTimeout(80);
     const withCodeText = await page.locator("main").innerText();
     assert.ok(!withCodeText.includes("Ưu đãi Thương hiệu"), "Có mã Voucher should hide brand promos");
@@ -177,8 +177,8 @@ async function runBrowserE2E(baseUrl, catalog) {
     assert.ok(withCodeText.includes("Kho mã giảm giá"), "Có mã Voucher should show vouchers right at top");
 
     // 3d. Impossible combo (≥ 50% + > 1TR) -> verify applied chips & clean empty state (no empty quotes "")
-    await page.locator("section button", { hasText: "≥ 50%" }).first().click();
-    await page.locator("section button", { hasText: "> 1TR" }).first().click();
+    await page.locator("aside button", { hasText: "≥ 50%" }).first().click();
+    await page.locator("aside button", { hasText: "> 1TR" }).first().click();
     await page.waitForTimeout(80);
     const chipBarText = await page.locator("main").innerText();
     assert.ok(chipBarText.includes("Giảm từ 50%+"), "Missing applied discount chip");
@@ -186,7 +186,7 @@ async function runBrowserE2E(baseUrl, catalog) {
     assert.ok(!chipBarText.includes('từ khóa ""') && !chipBarText.includes("từ khóa “”"), "Empty-quote bug detected in empty state");
     await page.locator("button", { hasText: "Xóa tất cả" }).first().click();
     await page.waitForTimeout(80);
-    console.log("✅ [Browser 3/8] Strict faceted filters, contextual bar, chips & reset verified");
+    console.log("✅ [Browser 3/8] Strict faceted filters, Hoàng Hà sidebar, chips & reset verified");
 
     // Case 4: Search + tab count sync
     const desktopSearch = page.locator('header input[type="search"]');
@@ -236,7 +236,7 @@ async function runBrowserE2E(baseUrl, catalog) {
     await page.locator("header button", { hasText: "Đã lưu" }).click();
     await page.waitForTimeout(100);
     const drawerState = await page.evaluate(() => {
-      const aside = document.querySelector("aside");
+      const aside = document.querySelector("div.fixed aside");
       const list = aside?.querySelector(".overflow-y-auto");
       return {
         bodyOverflow: document.body.style.overflow,
@@ -251,18 +251,18 @@ async function runBrowserE2E(baseUrl, catalog) {
     assert.equal(drawerState.horizontalOverflow, false, "Saved drawer caused horizontal overflow");
 
     // Remove 1 individual item inside Saved Drawer
-    await page.locator('aside button[aria-label^="Bỏ lưu"]').first().click();
+    await page.locator('div.fixed aside button[aria-label^="Bỏ lưu"]').first().click();
     await page.waitForTimeout(80);
-    const afterRemoveOne = await page.locator("aside").innerText();
+    const afterRemoveOne = await page.locator("div.fixed aside").innerText();
     assert.ok(
       afterRemoveOne.includes(`Deal đã lưu (${expectedTotalSaved - 1})`),
       "Removing single item in Saved Drawer did not decrement count"
     );
 
     // Clear all saved items
-    await page.locator("aside button", { hasText: "Xóa tất cả" }).click();
+    await page.locator("div.fixed aside button", { hasText: "Xóa tất cả" }).click();
     await page.waitForTimeout(80);
-    const afterClearAll = await page.locator("aside").innerText();
+    const afterClearAll = await page.locator("div.fixed aside").innerText();
     assert.ok(afterClearAll.includes("Deal đã lưu (0)"), "Clear all did not reset count to 0");
     assert.ok(afterClearAll.includes("Chưa có deal nào được lưu"), "Clear all missing empty state");
     await page.keyboard.press("Escape");
@@ -312,12 +312,12 @@ async function runBrowserE2E(baseUrl, catalog) {
     await page.locator("article").first().click();
     await page.waitForTimeout(100);
     assert.ok(
-      (await page.locator("aside").innerText()).includes("Chi tiết mã giảm giá"),
+      (await page.locator("div.fixed aside").innerText()).includes("Chi tiết mã giảm giá"),
       "Quick-view voucher drawer did not open"
     );
     await page.keyboard.press("Escape");
     await page.waitForTimeout(80);
-    assert.equal(await page.locator("aside").count(), 0, "Escape did not close quick-view drawer");
+    assert.equal(await page.locator("div.fixed aside").count(), 0, "Escape did not close quick-view drawer");
     console.log("✅ [Browser 7/8] Quick-view voucher drawer & Escape dismissal passed");
 
     // Case 8: Mobile viewport (390x844) + Mobile Filter Drawer

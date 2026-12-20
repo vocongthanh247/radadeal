@@ -834,49 +834,91 @@ export default function DealHub({ catalog }: Props) {
           </div>
         </section>
 
-        {/* Desktop Contextual Faceted Filter Bar (only shown on tabs with filterable products/vouchers) */}
-        {!isPureBrandTab && (
-          <section className="mt-4 hidden flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl border border-zinc-200/80 bg-white px-4 py-3 shadow-xs md:flex">
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-              {/* Discount % Buckets */}
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-400">
-                  Mức giảm
-                </span>
-                <div className="flex items-center gap-1">
-                  {([0, 15, 30, 50] as DiscountBucket[]).map((pct) => (
-                    <button
-                      key={pct}
-                      type="button"
-                      onClick={() => setMinDiscount(pct)}
-                      className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${minDiscount === pct
-                        ? "bg-[#FF4D1C] text-white"
-                        : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-950"
-                        }`}
-                    >
-                      {pct === 0 ? "Tất cả" : `≥ ${pct}%`}
-                    </button>
-                  ))}
+        {/* Hoàng Hà Mobile-style Two-Column Body: Sticky Left Filter Sidebar + Clean Right Content */}
+        <div className="mt-5 flex flex-col gap-6 lg:flex-row lg:items-start">
+          {!isPureBrandTab && (
+            <aside className="hidden w-[252px] shrink-0 rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-xs lg:sticky lg:top-20 lg:block">
+              <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+                <div className="flex items-center gap-2 text-sm font-extrabold text-zinc-950">
+                  <SlidersHorizontal className="h-4 w-4 text-[#FF4D1C]" />
+                  <span>Bộ lọc tìm kiếm</span>
                 </div>
+                {activeFilterChips.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={resetAllFilters}
+                    className="text-[11px] font-bold text-[#FF4D1C] hover:underline"
+                  >
+                    Đặt lại
+                  </button>
+                )}
               </div>
 
-              {/* Price Range Buckets (Products only) */}
+              {/* Thương hiệu (2-column rounded grid like Hoàng Hà Mobile) */}
               {supportsPriceFacet && (
-                <>
-                  <div className="h-5 w-px bg-zinc-200" />
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-400">
-                      Tầm giá
-                    </span>
-                    <div className="flex items-center gap-1">
-                      {(
-                        [
-                          { id: "all", label: "Mọi giá" },
-                          { id: "under300k", label: "< 300K" },
-                          { id: "300k-1m", label: "300K – 1TR" },
-                          { id: "over1m", label: "> 1TR" },
-                        ] as { id: PriceBucket; label: string }[]
-                      ).map((b) => (
+                <div className="mt-4">
+                  <div className="mb-2.5 text-xs font-extrabold text-zinc-900">
+                    Cửa hàng
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        { id: "all", label: "Tất cả" },
+                        { id: "cellphones", label: "CellphoneS" },
+                        { id: "concung", label: "Con Cưng" },
+                        { id: "tiki", label: "Tiki" },
+                      ] as { id: ProductMerchantFilter; label: string }[]
+                    ).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          setCategory("all");
+                          setProductMerchant(m.id);
+                        }}
+                        className={`rounded-xl border px-2 py-2 text-xs font-bold transition ${productMerchant === m.id && category === "all"
+                          ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
+                          : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-400"
+                          }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Khoảng giá (Vertical list with live counts like Hoàng Hà Mobile) */}
+              {supportsPriceFacet && (
+                <div className="mt-5 border-t border-zinc-100 pt-4">
+                  <div className="mb-2 text-xs font-extrabold text-zinc-900">
+                    Khoảng giá
+                  </div>
+                  <div className="space-y-1">
+                    {(
+                      [
+                        { id: "all", label: "Mọi giá", count: catalog.products.length },
+                        {
+                          id: "under300k",
+                          label: "< 300K",
+                          count: catalog.products.filter((p) => p.sale_price < 300_000).length,
+                        },
+                        {
+                          id: "300k-1m",
+                          label: "300K – 1TR",
+                          count: catalog.products.filter(
+                            (p) => p.sale_price >= 300_000 && p.sale_price <= 1_000_000
+                          ).length,
+                        },
+                        {
+                          id: "over1m",
+                          label: "> 1TR",
+                          count: catalog.products.filter((p) => p.sale_price > 1_000_000).length,
+                        },
+                      ] as { id: PriceBucket; label: string; count: number }[]
+                    ).map((b) => {
+                      const active = priceBucket === b.id;
+                      return (
                         <button
                           key={b.id}
                           type="button"
@@ -884,62 +926,119 @@ export default function DealHub({ catalog }: Props) {
                             setPriceBucket(b.id);
                             if (b.id !== "all") setOnlyWithCode(false);
                           }}
-                          className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${priceBucket === b.id
+                          className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-xs font-semibold transition ${active
                             ? "bg-zinc-950 text-white"
-                            : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-950"
+                            : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
                             }`}
                         >
-                          {b.label}
+                          <span>{b.label}</span>
+                          <span
+                            className={`tabular-nums text-[11px] font-bold ${active ? "text-zinc-300" : "text-zinc-400"
+                              }`}
+                          >
+                            {b.count}
+                          </span>
                         </button>
-                      ))}
-                    </div>
+                      );
+                    })}
                   </div>
-                </>
+                </div>
               )}
 
-              {/* Quick Trust & Voucher Toggles (Vouchers / All) */}
+              {/* Mức giảm tối thiểu (Vertical list with live counts) */}
+              <div className="mt-5 border-t border-zinc-100 pt-4">
+                <div className="mb-2 text-xs font-extrabold text-zinc-900">
+                  Mức giảm tối thiểu
+                </div>
+                <div className="space-y-1">
+                  {([0, 15, 30, 50] as DiscountBucket[]).map((pct) => {
+                    const active = minDiscount === pct;
+                    const count =
+                      pct === 0
+                        ? catalog.products.length
+                        : catalog.products.filter((p) => p.discount_pct >= pct).length;
+                    return (
+                      <button
+                        key={pct}
+                        type="button"
+                        onClick={() => setMinDiscount(pct)}
+                        className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-xs font-semibold transition ${active
+                          ? "bg-[#FF4D1C] text-white"
+                          : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
+                          }`}
+                      >
+                        <span>{pct === 0 ? "Tất cả" : `≥ ${pct}%`}</span>
+                        <span
+                          className={`tabular-nums text-[11px] font-bold ${active ? "text-white/80" : "text-zinc-400"
+                            }`}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Tiêu chí thêm */}
               {supportsVoucherFacet && (
-                <>
-                  <div className="h-5 w-px bg-zinc-200" />
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setOnlyOfficial((v) => !v)}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${onlyOfficial
-                        ? "border-zinc-950 bg-zinc-950 text-white"
-                        : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-900"
-                        }`}
-                    >
-                      <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-                      <span>Official / Mall</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOnlyWithCode((v) => {
-                          const next = !v;
-                          if (next) setPriceBucket("all");
-                          return next;
-                        });
-                      }}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${onlyWithCode
-                        ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
-                        : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-900"
-                        }`}
-                    >
-                      <Ticket className="h-3.5 w-3.5" />
-                      <span>Có mã Voucher</span>
-                    </button>
+                <div className="mt-5 border-t border-zinc-100 pt-4 space-y-2">
+                  <div className="mb-1 text-xs font-extrabold text-zinc-900">
+                    Tiêu chí thêm
                   </div>
-                </>
+                  <button
+                    type="button"
+                    onClick={() => setOnlyOfficial((v) => !v)}
+                    className={`flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition ${onlyOfficial
+                      ? "border-zinc-950 bg-zinc-950 text-white"
+                      : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-400"
+                      }`}
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+                    <span>Official / Mall</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOnlyWithCode((v) => {
+                        const next = !v;
+                        if (next) setPriceBucket("all");
+                        return next;
+                      });
+                    }}
+                    className={`flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition ${onlyWithCode
+                      ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
+                      : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-400"
+                      }`}
+                  >
+                    <Ticket className="h-3.5 w-3.5" />
+                    <span>Có mã Voucher</span>
+                  </button>
+                </div>
               )}
-            </div>
 
-            <span className="tabular-nums text-xs font-bold text-zinc-500">
-              {totalCount} kết quả
-            </span>
-          </section>
-        )}
+              <div className="mt-4 border-t border-zinc-100 pt-3 text-center text-[11.5px] font-bold text-zinc-500">
+                Đang hiển thị <span className="text-zinc-950">{totalCount}</span> kết quả
+              </div>
+            </aside>
+          )}
+
+          {/* Right Main Content Column */}
+          <div className="min-w-0 flex-1">
+            {/* Tablet Compact Filter Row (shown only between md and lg) */}
+            {!isPureBrandTab && (
+              <div className="mb-3 hidden flex-wrap items-center gap-2 rounded-2xl border border-zinc-200/80 bg-white px-4 py-2.5 md:flex lg:hidden">
+                <button
+                  type="button"
+                  onClick={() => setFilterDrawerOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-bold text-zinc-800"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-[#FF4D1C]" />
+                  <span>Bộ lọc</span>
+                </button>
+                <span className="text-xs font-semibold text-zinc-500">{totalCount} kết quả</span>
+              </div>
+            )}
 
         {/* Applied Filter Chips (Baymard Gold Standard) */}
         {activeFilterChips.length > 0 && (
@@ -1323,72 +1422,89 @@ export default function DealHub({ catalog }: Props) {
                 return (
                   <article
                     key={p.id}
-                    className="group flex flex-col overflow-hidden rounded-2xl border border-zinc-200/80 bg-white transition duration-200 hover:-translate-y-1 hover:border-zinc-300 hover:shadow-lg"
+                    className="group flex flex-col overflow-hidden rounded-2xl border border-zinc-200/80 bg-white transition duration-200 hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-md"
                   >
+                    {/* Clean image frame (Hoàng Hà Mobile style — zero badge clutter covering product photos) */}
                     <div className="relative aspect-square overflow-hidden bg-white p-4">
-                      <img
-                        src={p.image}
-                        alt={p.name}
-                        loading="lazy"
-                        className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
-                      />
-                      <div className="absolute left-3 top-3 flex items-center gap-1">
-                        <span className="rounded-lg bg-[#FF4D1C] px-2 py-1 font-display text-xs font-extrabold text-white shadow-xs">
-                          -{p.discount_pct}%
-                        </span>
-                        {p.discount_pct >= 30 && (
-                          <span className="inline-flex items-center gap-0.5 rounded-lg bg-zinc-950 px-1.5 py-1 font-display text-[10px] font-extrabold text-amber-400 shadow-xs">
-                            <Flame className="h-3 w-3 fill-amber-400" />
-                            HOT
-                          </span>
-                        )}
-                      </div>
+                      <a href={`${BASE_PATH}/p/${p.slug}/`} className="block h-full w-full">
+                        <img
+                          src={p.image}
+                          alt={p.name}
+                          loading="lazy"
+                          className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
+                        />
+                      </a>
                       <button
                         type="button"
                         onClick={() => toggleSave(`p:${p.id}`)}
                         aria-label="Lưu sản phẩm"
-                        className={`absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full border transition ${saved
+                        className={`absolute right-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-full border transition ${saved
                           ? "border-[#FF4D1C] bg-[#FFF1EC] text-[#FF4D1C]"
-                          : "border-zinc-200 bg-white/90 text-zinc-400 hover:text-zinc-900"
+                          : "border-zinc-200 bg-white/95 text-zinc-400 hover:text-zinc-900"
                           }`}
                       >
                         <Bookmark className={`h-3.5 w-3.5 ${saved ? "fill-[#FF4D1C]" : ""}`} />
                       </button>
                     </div>
 
-                    <div className="flex flex-1 flex-col border-t border-zinc-100 p-4">
-                      <span
-                        className={`text-[11px] font-bold uppercase tracking-wide ${brandMeta.colorClass}`}
-                      >
-                        {brandMeta.label}
-                      </span>
-                      <h3 className="mt-1 line-clamp-2 flex-1 text-sm font-semibold leading-snug text-zinc-900">
-                        {p.name}
-                      </h3>
-
-                      <div className="mt-3">
-                        <div className="flex items-baseline gap-2">
-                          <span className="tabular-nums font-display text-lg font-extrabold text-[#FF4D1C]">
-                            {formatVnd(p.sale_price)}
+                    <div className="flex flex-1 flex-col px-3.5 pb-3.5">
+                      {/* Compact metadata pills below image (Hoàng Hà Mobile style) */}
+                      <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`rounded-md bg-zinc-100 px-1.5 py-0.5 text-[10.5px] font-bold ${brandMeta.colorClass}`}
+                        >
+                          {brandMeta.label}
+                        </span>
+                        {p.discount_pct >= 30 && (
+                          <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">
+                            <Flame className="h-2.5 w-2.5 fill-amber-500 text-amber-500" />
+                            HOT
                           </span>
-                          <span className="tabular-nums text-xs text-zinc-400 line-through">
-                            {formatVnd(p.price)}
-                          </span>
-                        </div>
-                        <div className="mt-0.5 text-[11.5px] font-semibold text-emerald-600">
-                          Giảm {formatVnd(savedAmount)}
-                        </div>
+                        )}
                       </div>
 
                       <a
-                        href={p.aff_link}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="mt-3 flex items-center justify-center gap-1.5 rounded-xl bg-zinc-950 py-2.5 font-display text-xs font-bold text-white transition hover:bg-[#FF4D1C]"
+                        href={`${BASE_PATH}/p/${p.slug}/`}
+                        className="line-clamp-2 flex-1 text-[13.5px] font-semibold leading-snug text-zinc-900 transition group-hover:text-[#FF4D1C]"
                       >
-                        <span>Săn ngay</span>
-                        <ExternalLink className="h-3.5 w-3.5" />
+                        {p.name}
                       </a>
+
+                      {/* Price + inline soft discount pill + Tiết kiệm line */}
+                      <div className="mt-2.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="tabular-nums font-display text-[17px] font-extrabold text-[#E11D48]">
+                            {formatVnd(p.sale_price)}
+                          </span>
+                          <span className="rounded bg-red-50 px-1.5 py-0.5 font-display text-[11px] font-extrabold text-red-600">
+                            -{p.discount_pct}%
+                          </span>
+                        </div>
+                        <div className="tabular-nums text-[11.5px] text-zinc-400 line-through">
+                          {formatVnd(p.price)}
+                        </div>
+                        <div className="mt-1 text-[11.5px] font-semibold text-sky-600">
+                          Tiết kiệm: {formatVnd(savedAmount)}
+                        </div>
+                      </div>
+
+                      <div className="mt-3 flex items-center gap-1.5">
+                        <a
+                          href={`${BASE_PATH}/p/${p.slug}/`}
+                          className="flex-1 rounded-xl border border-zinc-200 bg-zinc-50 py-2 text-center text-[11.5px] font-bold text-zinc-700 transition hover:border-zinc-900 hover:text-zinc-950"
+                        >
+                          Chi tiết
+                        </a>
+                        <a
+                          href={p.aff_link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-zinc-950 py-2 font-display text-[11.5px] font-bold text-white transition hover:bg-[#FF4D1C]"
+                        >
+                          <span>Săn ngay</span>
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
                     </div>
                   </article>
                 );
@@ -1589,6 +1705,8 @@ export default function DealHub({ catalog }: Props) {
             )}
           </section>
         )}
+          </div>
+        </div>
       </main>
 
       {/* Footer */}
