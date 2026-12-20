@@ -7,12 +7,25 @@ const FB_GRAPH_API: &str = "https://graph.facebook.com/v21.0";
 const THREADS_GRAPH_API: &str = "https://graph.threads.net/v1.0";
 const TIKTOK_API: &str = "https://open.tiktokapis.com/v2";
 
+/// Strip redundant `[Shop Name]-` prefix from ACCESSTRADE voucher titles.
+fn clean_deal_title(title: &str) -> String {
+    if let Some(rest) = title.strip_prefix('[')
+        && let Some(end) = rest.find(']')
+    {
+        let after = rest[end + 1..].trim_start_matches(['-', ':', ' ', '–']);
+        if !after.is_empty() {
+            return after.trim().to_string();
+        }
+    }
+    title.trim().to_string()
+}
+
 /// Format a full post (with link) for Telegram or preview.
 pub fn format_post(deal: &CouponDeal) -> String {
     let mut lines = vec![format!(
         "🔥 [{}] {}",
         deal.merchant.to_uppercase(),
-        deal.title
+        clean_deal_title(&deal.title)
     )];
 
     if let Some(code) = &deal.coupon_code {
@@ -34,7 +47,11 @@ pub fn format_post(deal: &CouponDeal) -> String {
 /// Uses a natural hook, clean scannable details, and an engagement question.
 pub fn format_fb_caption(deal: &CouponDeal) -> String {
     let mut lines = vec![
-        format!("Deal thật hôm nay bên {}: {}", deal.shop_name, deal.title),
+        format!(
+            "Deal thật hôm nay bên {}: {}",
+            deal.shop_name,
+            clean_deal_title(&deal.title)
+        ),
         String::new(),
     ];
 
@@ -154,7 +171,11 @@ pub async fn publish_facebook_page(
 /// Format an Instagram feed caption (Save-friendly, directs users to Bio link radadeal.pages.dev).
 pub fn format_ig_caption(deal: &CouponDeal) -> String {
     let mut lines = vec![
-        format!("{} đang có ưu đãi thật: {}", deal.shop_name, deal.title),
+        format!(
+            "{} đang có ưu đãi thật: {}",
+            deal.shop_name,
+            clean_deal_title(&deal.title)
+        ),
         String::new(),
     ];
 
@@ -250,7 +271,8 @@ pub async fn publish_instagram(
 pub fn format_threads_post(deal: &CouponDeal) -> String {
     let mut lines = vec![format!(
         "Vừa lọc được kèo {} đang giảm khá ổn: {}",
-        deal.shop_name, deal.title
+        deal.shop_name,
+        clean_deal_title(&deal.title)
     )];
     if let Some(code) = &deal.coupon_code {
         lines.push(format!("Mã giảm: {code}"));
@@ -365,7 +387,11 @@ pub async fn publish_threads(
 
 /// Format a TikTok Photo Draft title/caption (hook-first, clean Bio CTA).
 pub fn format_tiktok_caption(deal: &CouponDeal) -> String {
-    let mut parts = vec![format!("Deal thật {} — {}", deal.shop_name, deal.title)];
+    let mut parts = vec![format!(
+        "Deal thật {} — {}",
+        deal.shop_name,
+        clean_deal_title(&deal.title)
+    )];
     if let Some(code) = &deal.coupon_code {
         parts.push(format!("Mã: {code}"));
     }
