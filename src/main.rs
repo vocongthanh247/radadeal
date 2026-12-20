@@ -402,8 +402,8 @@ async fn main() -> Result<()> {
                     content: String::new(),
                     coupon_code: None,
                     aff_link: p.aff_link.clone(),
-                    // Always link to the guaranteed-live storefront homepage (never 404)
-                    short_link: Some(format!("{}/", base_url.trim_end_matches('/'))),
+                    // Direct link to this exact product's SSG landing page (/p/<slug>/)
+                    short_link: Some(format!("{}/p/{}/", base_url.trim_end_matches('/'), p.slug)),
                     image: Some(p.image.clone()),
                     end_time: None,
                 };

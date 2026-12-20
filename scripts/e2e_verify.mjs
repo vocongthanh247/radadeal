@@ -385,7 +385,7 @@ async function main() {
     }
     console.log(`✅ Core routes & assets passed (${corePaths.length}/${corePaths.length})`);
 
-    // 2. Verify every generated voucher detail page /d/<slug>/
+    // 2. Verify every generated voucher detail page /d/<slug>/ AND product detail page /p/<slug>/
     const dDir = path.join(OUT_DIR, "d");
     const slugs = fs.existsSync(dDir) ? fs.readdirSync(dDir) : [];
     assert.ok(slugs.length > 0, "Expected generated /d/<slug>/ pages");
@@ -397,6 +397,18 @@ async function main() {
       }
     }
     console.log(`✅ Deal detail pages verified (${slugs.length} routes)`);
+
+    const pDir = path.join(OUT_DIR, "p");
+    const pSlugs = fs.existsSync(pDir) ? fs.readdirSync(pDir) : [];
+    assert.ok(pSlugs.length === catalog.products.length, `Expected ${catalog.products.length} /p/<slug>/ pages, got ${pSlugs.length}`);
+    for (const slug of pSlugs) {
+      const r = await fetch(`${baseUrl}/p/${slug}/`);
+      if (r.status !== 200) {
+        console.error(`❌ /p/${slug}/ returned HTTP ${r.status}`);
+        failures++;
+      }
+    }
+    console.log(`✅ Product detail pages verified (${pSlugs.length} routes)`);
 
     // 3. Real Headless Chrome interactive E2E tests
     if (!SKIP_BROWSER) {
