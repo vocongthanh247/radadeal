@@ -330,7 +330,7 @@ async function runBrowserE2E(baseUrl, catalog) {
     );
     assert.equal(mobileOverflow, false, "Mobile viewport (390x844) has horizontal overflow");
 
-    await mobilePage.locator("button", { hasText: "Bộ lọc" }).click();
+    await mobilePage.locator('nav[aria-label="Điều hướng nhanh"] button', { hasText: "Bộ lọc" }).click();
     await mobilePage.waitForTimeout(100);
     await mobilePage.locator("aside button", { hasText: "Giảm ≥ 15%" }).click();
     await mobilePage.locator("aside button", { hasText: "Xem " }).click();
@@ -340,7 +340,7 @@ async function runBrowserE2E(baseUrl, catalog) {
       "Mobile filter selection did not apply"
     );
     await mobileCtx.close();
-    console.log("✅ [Browser 8/8] Mobile viewport (390x844) & filter drawer passed");
+    console.log("✅ [Browser 8/8] Mobile viewport (390x844), bottom nav & filter drawer passed");
 
     assert.equal(pageErrors.length, 0, `Uncaught page errors: ${pageErrors.join("; ")}`);
     assert.equal(consoleErrors.length, 0, `Console errors: ${consoleErrors.join("; ")}`);

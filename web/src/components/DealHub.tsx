@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
+  ArrowUp,
   Baby,
   Bookmark,
   Check,
@@ -13,6 +14,7 @@ import {
   Copy,
   ExternalLink,
   Flame,
+  Home,
   Laptop,
   Plane,
   Search,
@@ -47,6 +49,7 @@ type CategoryTab =
   | "fashion"
   | "travel"
   | "vouchers";
+type ProductMerchantFilter = "all" | "cellphones" | "concung" | "tiki";
 type VoucherFilter = "all" | "shopee" | "tikivn" | "official";
 type DiscountBucket = 0 | 15 | 30 | 50;
 type PriceBucket = "all" | "under300k" | "300k-1m" | "over1m";
@@ -78,6 +81,7 @@ function getProductBrandMeta(p: ProductDeal): { label: string; badge: string; co
 
 export default function DealHub({ catalog }: Props) {
   const [category, setCategory] = useState<CategoryTab>("all");
+  const [productMerchant, setProductMerchant] = useState<ProductMerchantFilter>("all");
   const [query, setQuery] = useState("");
   const [voucherFilter, setVoucherFilter] = useState<VoucherFilter>("all");
   const [minDiscount, setMinDiscount] = useState<DiscountBucket>(0);
@@ -86,6 +90,8 @@ export default function DealHub({ catalog }: Props) {
   const [onlyWithCode, setOnlyWithCode] = useState(false);
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [brandsExpanded, setBrandsExpanded] = useState(false);
+  const [showBackToTop, setShowBackToTop] = useState(false);
+  const [updatedTimeLabel, setUpdatedTimeLabel] = useState<string>("");
   const [sortMode, setSortMode] = useState<SortMode>("featured");
   const [savedIds, setSavedIds] = useState<string[]>([]);
   const [savedOpen, setSavedOpen] = useState(false);
@@ -143,6 +149,26 @@ export default function DealHub({ catalog }: Props) {
     const timer = setInterval(updateClock, 1000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    const onScroll = () => setShowBackToTop(window.scrollY > 520);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    if (!catalog.updated_at) return;
+    try {
+      const dt = new Date(catalog.updated_at);
+      if (!Number.isNaN(dt.getTime())) {
+        const hh = String(dt.getHours()).padStart(2, "0");
+        const mm = String(dt.getMinutes()).padStart(2, "0");
+        setUpdatedTimeLabel(`${hh}:${mm}`);
+      }
+    } catch {
+      // ignore date parse error
+    }
+  }, [catalog.updated_at]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -214,6 +240,7 @@ export default function DealHub({ catalog }: Props) {
 
   const handleCategoryChange = (next: CategoryTab) => {
     setCategory(next);
+    setProductMerchant("all");
     if (next === "fnb" || next === "fashion" || next === "travel") {
       setMinDiscount(0);
       setPriceBucket("all");
@@ -281,15 +308,24 @@ export default function DealHub({ catalog }: Props) {
   }, [catalog.products, q, sortMode, minDiscount, priceBucket, onlyWithCode]);
 
   const filteredProducts = useMemo(() => {
-    if (category === "all") return baseFilteredProducts;
+    let list = baseFilteredProducts;
     if (category === "tech") {
-      return baseFilteredProducts.filter((p) => getProductCategory(p) === "tech");
+      list = list.filter((p) => getProductCategory(p) === "tech");
+    } else if (category === "mom_baby") {
+      list = list.filter((p) => getProductCategory(p) === "mom_baby");
+    } else if (category !== "all") {
+      return [];
     }
-    if (category === "mom_baby") {
-      return baseFilteredProducts.filter((p) => getProductCategory(p) === "mom_baby");
+    if (category === "all" && productMerchant !== "all") {
+      list = list.filter((p) => {
+        const m = `${p.merchant} ${p.domain}`.toLowerCase();
+        if (productMerchant === "cellphones") return m.includes("cellphones");
+        if (productMerchant === "concung") return m.includes("concung");
+        return !m.includes("cellphones") && !m.includes("concung");
+      });
     }
-    return [];
-  }, [baseFilteredProducts, category]);
+    return list;
+  }, [baseFilteredProducts, category, productMerchant]);
 
   const enrichedVouchers = useMemo(() => {
     return catalog.vouchers.map((v) => ({
@@ -390,6 +426,7 @@ export default function DealHub({ catalog }: Props) {
   const resetAllFilters = () => {
     setQuery("");
     setCategory("all");
+    setProductMerchant("all");
     setVoucherFilter("all");
     setMinDiscount(0);
     setPriceBucket("all");
@@ -509,23 +546,54 @@ export default function DealHub({ catalog }: Props) {
           {/* Left Hero Card */}
           <div className="flex flex-col justify-between rounded-3xl border border-zinc-200/80 bg-white p-6 shadow-xs sm:p-8 lg:col-span-7">
             <div>
-              <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200/70">
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                Đang mở {totalCount} ưu đãi · Ăn uống, Công nghệ, Mẹ &amp; Bé, Du lịch
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200/70">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                  Đang mở {totalCount} ưu đãi chính hãng
+                </div>
+                {updatedTimeLabel && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2.5 py-1 text-[11px] font-semibold text-zinc-500">
+                    <Check className="h-3 w-3 text-emerald-600" />
+                    Cập nhật {updatedTimeLabel}
+                  </span>
+                )}
               </div>
 
-              <h1 className="font-display mt-4 text-3xl font-extrabold tracking-tight text-zinc-950 sm:text-4xl lg:text-[42px] lg:leading-[1.12]">
+              <h1 className="font-display mt-3.5 text-3xl font-extrabold tracking-tight text-zinc-950 sm:text-4xl lg:text-[40px] lg:leading-[1.12]">
                 Săn deal <span className="text-[#FF4D1C]">giá thật</span>,<br />
                 chọn lọc mỗi ngày.
               </h1>
 
-              <p className="mt-3 max-w-xl text-sm leading-relaxed text-zinc-600 sm:text-[15px]">
+              <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-zinc-600">
                 Tổng hợp ưu đãi Highlands, CellphoneS, Con Cưng, Trip.com và kho mã giảm giá
-                chính hãng. Lọc nhanh theo danh mục, không quảng cáo rác.
+                chính hãng. Không sale ảo, không link rác.
               </p>
 
+              {/* Quick Trending Search Chips (1-tap intent) */}
+              <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-bold text-zinc-400">Tìm nhanh:</span>
+                {["CellphoneS", "Con Cưng", "Highlands", "Trip.com", "Official", "IELTS"].map(
+                  (kw) => (
+                    <button
+                      key={kw}
+                      type="button"
+                      onClick={() => {
+                        setCategory("all");
+                        setQuery(kw);
+                      }}
+                      className={`rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold transition ${query.toLowerCase() === kw.toLowerCase()
+                          ? "border-zinc-950 bg-zinc-950 text-white"
+                          : "border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-zinc-900 hover:bg-white hover:text-zinc-950"
+                        }`}
+                    >
+                      {kw}
+                    </button>
+                  )
+                )}
+              </div>
+
               {/* Mobile Search */}
-              <div className="relative mt-5 md:hidden">
+              <div className="relative mt-4 md:hidden">
                 <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
                 <input
                   type="search"
@@ -537,29 +605,47 @@ export default function DealHub({ catalog }: Props) {
               </div>
             </div>
 
-            {/* Flash-sale Schedule Strip */}
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-zinc-950 px-5 py-4 text-white">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FF4D1C]/20 text-[#FF4D1C]">
-                  <Clock className="h-5 w-5" />
+            {/* Flash-sale Schedule Strip + Hourly Drop Slots (BlogGiamGia pattern) */}
+            <div className="mt-5 rounded-2xl bg-zinc-950 px-5 py-3.5 text-white">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FF4D1C]/20 text-[#FF4D1C]">
+                    <Clock className="h-4.5 w-4.5" />
+                  </div>
+                  <div>
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400">
+                      Lịch tung mã hôm nay
+                    </div>
+                    <div className="font-display text-sm font-bold text-white">
+                      Khung kế tiếp: {countdown.slot}:00
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                    Khung giờ tung mã kế tiếp
-                  </div>
-                  <div className="font-display text-sm font-bold text-white">
-                    Khung {countdown.slot}:00 · Deal Hot Trong Ngày
-                  </div>
+                <div className="tabular-nums flex items-center gap-1.5 font-display text-base font-extrabold">
+                  <span className="rounded-lg bg-white/10 px-2 py-1">{countdown.h}</span>
+                  <span className="text-zinc-500">:</span>
+                  <span className="rounded-lg bg-white/10 px-2 py-1">{countdown.m}</span>
+                  <span className="text-zinc-500">:</span>
+                  <span className="rounded-lg bg-[#FF4D1C] px-2 py-1 text-white">
+                    {countdown.s}
+                  </span>
                 </div>
               </div>
-              <div className="tabular-nums flex items-center gap-1.5 font-display text-lg font-extrabold">
-                <span className="rounded-lg bg-white/10 px-2.5 py-1">{countdown.h}</span>
-                <span className="text-zinc-500">:</span>
-                <span className="rounded-lg bg-white/10 px-2.5 py-1">{countdown.m}</span>
-                <span className="text-zinc-500">:</span>
-                <span className="rounded-lg bg-[#FF4D1C] px-2.5 py-1 text-white">
-                  {countdown.s}
-                </span>
+              <div className="mt-3 flex items-center gap-1.5 overflow-x-auto border-t border-white/10 pt-2.5">
+                {[0, 9, 12, 15, 18, 20].map((slot) => {
+                  const isNext = countdown.slot === slot;
+                  return (
+                    <span
+                      key={slot}
+                      className={`shrink-0 rounded-lg px-2.5 py-1 font-display text-[11px] font-bold transition ${isNext
+                          ? "bg-[#FF4D1C] text-white shadow-xs"
+                          : "bg-white/5 text-zinc-400"
+                        }`}
+                    >
+                      {slot}H{isNext ? " · Sắp mở" : ""}
+                    </span>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -1161,7 +1247,7 @@ export default function DealHub({ catalog }: Props) {
         {/* SECTION 2: REAL DISCOUNTED PRODUCTS */}
         {showProducts && (
           <section className="mt-7">
-            <div className="mb-4 flex items-center justify-between">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <Tag className="h-5 w-5 text-[#FF4D1C]" />
                 <h2 className="font-display text-xl font-extrabold tracking-tight text-zinc-950">
@@ -1172,9 +1258,56 @@ export default function DealHub({ catalog }: Props) {
                       : "Sản phẩm chính hãng đang giảm giá thật"}
                 </h2>
               </div>
-              <span className="text-xs font-semibold text-zinc-500">
-                {filteredProducts.length} sản phẩm chính hãng
-              </span>
+
+              {category === "all" ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { id: "all", label: "Tất cả", count: baseFilteredProducts.length },
+                      {
+                        id: "cellphones",
+                        label: "CellphoneS",
+                        count: baseFilteredProducts.filter((p) =>
+                          `${p.merchant} ${p.domain}`.toLowerCase().includes("cellphones")
+                        ).length,
+                      },
+                      {
+                        id: "concung",
+                        label: "Con Cưng",
+                        count: baseFilteredProducts.filter((p) =>
+                          `${p.merchant} ${p.domain}`.toLowerCase().includes("concung")
+                        ).length,
+                      },
+                      {
+                        id: "tiki",
+                        label: "Tiki",
+                        count: baseFilteredProducts.filter((p) => {
+                          const m = `${p.merchant} ${p.domain}`.toLowerCase();
+                          return !m.includes("cellphones") && !m.includes("concung");
+                        }).length,
+                      },
+                    ] as { id: ProductMerchantFilter; label: string; count: number }[]
+                  )
+                    .filter((m) => m.id === "all" || m.count > 0)
+                    .map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setProductMerchant(m.id)}
+                        className={`rounded-full px-3 py-1 text-xs font-bold transition ${productMerchant === m.id
+                            ? "bg-zinc-950 text-white"
+                            : "border border-zinc-200 bg-white text-zinc-600 hover:border-zinc-900 hover:text-zinc-950"
+                          }`}
+                      >
+                        {m.label} <span className="opacity-65">({m.count})</span>
+                      </button>
+                    ))}
+                </div>
+              ) : (
+                <span className="text-xs font-semibold text-zinc-500">
+                  {filteredProducts.length} sản phẩm chính hãng
+                </span>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
@@ -1194,9 +1327,17 @@ export default function DealHub({ catalog }: Props) {
                         loading="lazy"
                         className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
                       />
-                      <span className="absolute left-3 top-3 rounded-lg bg-[#FF4D1C] px-2 py-1 font-display text-xs font-extrabold text-white shadow-xs">
-                        -{p.discount_pct}%
-                      </span>
+                      <div className="absolute left-3 top-3 flex items-center gap-1">
+                        <span className="rounded-lg bg-[#FF4D1C] px-2 py-1 font-display text-xs font-extrabold text-white shadow-xs">
+                          -{p.discount_pct}%
+                        </span>
+                        {p.discount_pct >= 30 && (
+                          <span className="inline-flex items-center gap-0.5 rounded-lg bg-zinc-950 px-1.5 py-1 font-display text-[10px] font-extrabold text-amber-400 shadow-xs">
+                            <Flame className="h-3 w-3 fill-amber-400" />
+                            HOT
+                          </span>
+                        )}
+                      </div>
                       <button
                         type="button"
                         onClick={() => toggleSave(`p:${p.id}`)}
@@ -1446,16 +1587,21 @@ export default function DealHub({ catalog }: Props) {
       </main>
 
       {/* Footer */}
-      <footer className="mt-16 border-t border-zinc-200 bg-white py-8">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 text-xs text-zinc-500 sm:flex-row sm:px-6">
-          <div className="flex items-center gap-2">
-            <img
-              src={`${BASE_PATH}/assets/avatar.jpg`}
-              alt="Rada Deal"
-              className="h-6 w-6 rounded-md"
-            />
-            <span className="font-display font-bold text-zinc-900">Rada Deal</span>
-            <span>· Săn deal giảm thật mỗi ngày — Không sale ảo.</span>
+      <footer className="mt-16 border-t border-zinc-200 bg-white pb-24 pt-8 md:pb-8">
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 text-xs text-zinc-500 sm:flex-row sm:px-6">
+          <div className="flex flex-col items-center gap-1 sm:items-start">
+            <div className="flex items-center gap-2">
+              <img
+                src={`${BASE_PATH}/assets/avatar.jpg`}
+                alt="Rada Deal"
+                className="h-6 w-6 rounded-md"
+              />
+              <span className="font-display font-bold text-zinc-900">Rada Deal</span>
+              <span>· Săn deal giảm thật mỗi ngày — Không sale ảo.</span>
+            </div>
+            <p className="text-[11px] text-zinc-400">
+              Giá &amp; mã ưu đãi được đồng bộ tự động mỗi 3 giờ từ hệ thống đối tác chính hãng.
+            </p>
           </div>
           <div className="flex items-center gap-4 font-semibold">
             <a
@@ -1474,9 +1620,79 @@ export default function DealHub({ catalog }: Props) {
             >
               Instagram
             </a>
+            <a
+              href="https://www.tiktok.com/@radadealvn"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-zinc-950"
+            >
+              TikTok
+            </a>
           </div>
         </div>
       </footer>
+
+      {/* Mobile Sticky Bottom Navigation (ShopBack / BlogGiamGia Mobile-First Pattern) */}
+      <nav
+        aria-label="Điều hướng nhanh"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-zinc-200 bg-white/95 px-2 py-1.5 backdrop-blur-md md:hidden"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            handleCategoryChange("all");
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+          className={`flex flex-col items-center gap-0.5 rounded-xl py-1 text-[10.5px] font-bold ${category === "all" ? "text-[#FF4D1C]" : "text-zinc-500"
+            }`}
+        >
+          <Home className="h-4.5 w-4.5" />
+          <span>Trang chủ</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            handleCategoryChange("vouchers");
+            window.scrollTo({ top: 320, behavior: "smooth" });
+          }}
+          className={`flex flex-col items-center gap-0.5 rounded-xl py-1 text-[10.5px] font-bold ${category === "vouchers" ? "text-[#FF4D1C]" : "text-zinc-500"
+            }`}
+        >
+          <Ticket className="h-4.5 w-4.5" />
+          <span>Mã giảm</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSavedOpen(true)}
+          className="relative flex flex-col items-center gap-0.5 rounded-xl py-1 text-[10.5px] font-bold text-zinc-500"
+        >
+          <Bookmark className="h-4.5 w-4.5" />
+          <span>Đã lưu ({visibleSavedCount})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setFilterDrawerOpen(true)}
+          className={`flex flex-col items-center gap-0.5 rounded-xl py-1 text-[10.5px] font-bold ${activeFilterChips.length > 0 ? "text-[#FF4D1C]" : "text-zinc-500"
+            }`}
+        >
+          <SlidersHorizontal className="h-4.5 w-4.5" />
+          <span>
+            Bộ lọc{activeFilterChips.length > 0 ? ` (${activeFilterChips.length})` : ""}
+          </span>
+        </button>
+      </nav>
+
+      {/* Back to Top Floating Button */}
+      {showBackToTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          aria-label="Lên đầu trang"
+          className="fixed bottom-20 right-4 z-40 flex h-10 w-10 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 shadow-lg transition hover:border-zinc-950 hover:bg-zinc-950 hover:text-white md:bottom-6 md:right-6"
+        >
+          <ArrowUp className="h-4.5 w-4.5" />
+        </button>
+      )}
 
       {/* Quick-View Voucher Slide-over Drawer */}
       {activeVoucher && (
