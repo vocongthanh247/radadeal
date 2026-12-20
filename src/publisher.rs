@@ -46,14 +46,18 @@ pub fn format_post(deal: &CouponDeal) -> String {
 /// Format Facebook main post caption WITHOUT external link (avoids reach penalty).
 /// Uses a natural hook, clean scannable details, and an engagement question.
 pub fn format_fb_caption(deal: &CouponDeal) -> String {
-    let mut lines = vec![
-        format!(
-            "Deal thật hôm nay bên {}: {}",
-            deal.shop_name,
-            clean_deal_title(&deal.title)
-        ),
-        String::new(),
-    ];
+    let mut lines = if deal.merchant == "radadeal" {
+        vec![clean_deal_title(&deal.title), String::new()]
+    } else {
+        vec![
+            format!(
+                "Deal thật hôm nay bên {}: {}",
+                deal.shop_name,
+                clean_deal_title(&deal.title)
+            ),
+            String::new(),
+        ]
+    };
 
     if let Some(code) = &deal.coupon_code {
         lines.push(format!("Mã giảm: {code}"));
@@ -269,11 +273,15 @@ pub async fn publish_instagram(
 /// Format a concise, natural Threads post (max 500 chars) WITHOUT a link in the main body
 /// so Threads' algorithm keeps organic reach healthy. Drop the link in the 1st reply.
 pub fn format_threads_post(deal: &CouponDeal) -> String {
-    let mut lines = vec![format!(
-        "Vừa lọc được kèo {} đang giảm khá ổn: {}",
-        deal.shop_name,
-        clean_deal_title(&deal.title)
-    )];
+    let mut lines = if deal.merchant == "radadeal" {
+        vec![clean_deal_title(&deal.title)]
+    } else {
+        vec![format!(
+            "Vừa lọc được kèo {} đang giảm khá ổn: {}",
+            deal.shop_name,
+            clean_deal_title(&deal.title)
+        )]
+    };
     if let Some(code) = &deal.coupon_code {
         lines.push(format!("Mã giảm: {code}"));
     }
