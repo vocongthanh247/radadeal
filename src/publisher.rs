@@ -244,15 +244,24 @@ pub async fn publish_instagram(
     Ok(media_id)
 }
 
-/// Format a concise, natural Threads post (max 500 chars) with branded radadeal.pages.dev link.
+/// Format a concise, natural Threads post (max 500 chars) WITHOUT a link in the main body
+/// so Threads' algorithm keeps organic reach healthy. Drop the link in the 1st reply.
 pub fn format_threads_post(deal: &CouponDeal) -> String {
-    let link = deal.short_link.as_deref().unwrap_or("https://radadeal.pages.dev");
-    let mut lines = vec![format!("📡 {} — {}", deal.shop_name, deal.title)];
+    let mut lines = vec![format!(
+        "Vừa lọc được kèo {} đang giảm khá ổn: {}",
+        deal.shop_name, deal.title
+    )];
     if let Some(code) = &deal.coupon_code {
-        lines.push(format!("🎟 Mã: {code}"));
+        lines.push(format!("Mã giảm: {code}"));
     }
-    lines.push(format!("👉 Copy mã 1 chạm: {link}"));
-    lines.join("\n")
+    lines.push("Mọi người hay mua bên này không? Mình để link check giá dưới bình luận nha 👇".to_string());
+    lines.join("\n\n")
+}
+
+/// Format the 1st reply on Threads containing the branded radadeal.pages.dev link.
+pub fn format_threads_reply(deal: &CouponDeal) -> String {
+    let link = deal.short_link.as_deref().unwrap_or("https://radadeal.pages.dev");
+    format!("Lối vào xem chi tiết & copy mã 1 chạm: {link}")
 }
 
 /// Publish a post (with optional image) to Threads via the official Threads Graph API.
@@ -322,6 +331,33 @@ pub async fn publish_threads(
         .and_then(|v| v.as_str())
         .context("Missing id in Threads publish response")?
         .to_string();
+
+    // Step 3 (best effort): Post branded link as the 1st reply to keep main post reach healthy
+    let reply_text = format_threads_reply(deal);
+    if let Ok(reply_create) = client
+        .post(&create_url)
+        .json(&json!({
+            "media_type": "TEXT",
+            "text": reply_text,
+            "reply_to_id": post_id,
+            "access_token": access_token,
+        }))
+        .send()
+        .await
+        && reply_create.status().is_success()
+        && let Ok(reply_json) = reply_create.json::<Value>().await
+        && let Some(reply_cid) = reply_json.get("id").and_then(|v| v.as_str())
+    {
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        let _ = client
+            .post(&pub_url)
+            .json(&json!({
+                "creation_id": reply_cid,
+                "access_token": access_token,
+            }))
+            .send()
+            .await;
+    }
 
     Ok(post_id)
 }
