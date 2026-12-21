@@ -11,27 +11,9 @@ permissions:
 
 jobs:
   secret-scan:
-    name: Secret & Hygiene Scan
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout full history
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Verify no .env or SQLite DB files are tracked
-        run: |
-          if git ls-files --error-unmatch .env 2>/dev/null || [ -n "$(git ls-files '*.db')" ]; then
-            echo "❌ Forbidden secret or local database file is tracked in Git!"
-            exit 1
-          fi
-          echo "✅ No .env or *.db files tracked."
-
-      - name: Run Gitleaks secret scanner
-        run: |
-          GITLEAKS_VER="8.24.2"
-          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VER}/gitleaks_${GITLEAKS_VER}_linux_x64.tar.gz" | tar -xz gitleaks
-          ./gitleaks detect --source . --verbose --redact
+    uses: vocongthanh247/qa-ci-kit/.github/workflows/reusable-security.yml@main
+    with:
+      scan_mode: full
 
   rust-test:
     name: Rust Unit Tests & Clippy
