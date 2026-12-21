@@ -1,0 +1,15 @@
+name = "radadeal-badgeroff-cron"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+# Cloudflare Workers Free Plan includes up to 5 Cron Triggers per Worker (100% free, zero delay).
+# All times below are UTC (ICT = UTC+7):
+[triggers]
+crons = [
+  "15 3 * * *",  # 10:15 ICT — Rada Deal: refresh catalog + post HD product
+  "10 6 * * *",  # 13:10 ICT — Badgeroff: auto-generate daily Studio v2 batch (4 posts)
+  "15 8 * * *",  # 15:15 ICT — Rada Deal: refresh catalog + post Top 3 Voucher Digest
+  "5 13 * * *",  # 20:05 ICT — Rada Deal: refresh catalog + post HD product
+  "17 14 * * *", # 21:17 ICT — Badgeroff: publish 4 posts + Rada Deal: daily Telegram report
+]
