@@ -88,16 +88,8 @@ export default {
     );
   },
 
-  async fetch(request, env) {
-    const url = new URL(request.url);
-    if (url.pathname === "/health") {
-      return Response.json({
-        ok: true,
-        worker: "radadeal-badgeroff-cron",
-        token_configured: Boolean((env.GH_DISPATCH_TOKEN || "").trim()),
-        schedules_utc: Object.keys(SCHEDULE_MAP),
-      });
-    }
-    return new Response("Rada Deal & Badgeroff Cron Dispatcher OK", { status: 200 });
+  async fetch() {
+    // Zero public HTTP attack surface: this Worker only runs via internal Cloudflare Cron Triggers.
+    return new Response(null, { status: 404 });
   },
 };

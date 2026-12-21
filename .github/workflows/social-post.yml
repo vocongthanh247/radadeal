@@ -1,14 +1,8 @@
 name: Auto-Publish Social Deals (twitter/the-algorithm Pacing)
 
 on:
-  schedule:
-    # Optimal Vietnam Time (ICT = UTC+7) — off-minute schedules avoid GitHub Actions :00/:30 queue drops:
-    # 10:17 ICT (03:17 UTC) — 1 HD Product Deal (/p/<slug>/)
-    - cron: "17 3 * * *"
-    # 15:13 ICT (08:13 UTC) — High-density Top 3 Voucher Digest (no blurry logos, no link spam)
-    - cron: "13 8 * * *"
-    # 20:07 ICT (13:07 UTC) — 1 HD Product Deal (/p/<slug>/)
-    - cron: "7 13 * * *"
+  # Triggered on exact Vietnam-time schedules by Cloudflare Worker `radadeal-badgeroff-cron`
+  # (10:15 ICT product, 15:15 ICT digest, 20:05 ICT product) — zero GitHub cron drops or duplicates.
   workflow_dispatch:
     inputs:
       mode:

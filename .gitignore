@@ -2,6 +2,8 @@
 /dist
 .env
 *.db
+.wrangler/
+web/tsconfig.tsbuildinfo
 *.db-shm
 *.db-wal
 .DS_Store

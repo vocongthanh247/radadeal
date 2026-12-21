@@ -1,9 +1,7 @@
 name: Daily ACCESSTRADE Report to Telegram
 
 on:
-  schedule:
-    # 21:23 ICT (14:23 UTC) — off-minute schedule avoids GitHub Actions :00/:30 drops
-    - cron: "23 14 * * *"
+  # Triggered at 21:17 ICT daily by Cloudflare Worker `radadeal-badgeroff-cron`.
   workflow_dispatch:
 
 permissions:

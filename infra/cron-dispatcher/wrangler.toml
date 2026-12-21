@@ -1,7 +1,7 @@
 name = "radadeal-badgeroff-cron"
 main = "src/index.js"
 compatibility_date = "2026-01-01"
-workers_dev = true
+workers_dev = false
 
 # Cloudflare Workers Free Plan includes up to 5 Cron Triggers per Worker (100% free, zero delay).
 # All times below are UTC (ICT = UTC+7):
