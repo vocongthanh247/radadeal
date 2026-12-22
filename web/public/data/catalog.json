@@ -338,8 +338,20 @@
       "slug": "p-62-1002137"
     }
   ],
-  "updated_at": "2026-12-22T13:06:08.379240709+00:00",
+  "updated_at": "2026-12-22T19:13:31.112625418+00:00",
   "vouchers": [
+    {
+      "aff_link": "https://go.isclix.com/deep_link/5343932115220665411?url=https%3A%2F%2Fshopee.vn%2Fsearch%3FpromotionId%3D1576145477865472%26signature%3D8087b8230d89d8035ba71bcf6cf38088161b45e10987255cf1599fab6e030f0c%26voucherCode%3DCOOL12M%26ref%3Dsansandeals",
+      "content": "Coolmate - Official Store",
+      "coupon_code": "COOL12M",
+      "end_time": "2026-12-31",
+      "id": "shopee-1576145477865472",
+      "image": "https://cf.shopee.vn/file/vn-11134216-81ztc-mv2xhd0ul7nt34",
+      "merchant": "shopee",
+      "shop_name": "Coolmate - Official Store",
+      "short_link": "https://radadeal.pages.dev/d/cool12m/",
+      "title": "[Coolmate - Official Store]-Giảm 120,000 VNĐ cho đơn tối thiểu 999,000 VNĐ"
+    },
     {
       "aff_link": "https://go.isclix.com/deep_link/5343932115220665411?url=https%3A%2F%2Fshopee.vn%2Fsearch%3FpromotionId%3D1580254192766976%26signature%3D18519b909f390b2d929c3ec1134552b4402ea1ddb52ba84aea5666b4f1c0fdfd%26voucherCode%3DIXCB253%26ref%3Dsansandeals",
       "content": "[daduhey women's clothing] [daduhey women's clothing]-Giảm 10%-tối đa 50,000 VNĐ cho đơn tối thiểu 150,000 VNĐ",
@@ -615,18 +627,6 @@
       "shop_name": "mochashu",
       "short_link": "https://radadeal.pages.dev/d/mochhtdd/",
       "title": "[mochashu]-Giảm 80%-tối đa 10,000 VNĐ cho đơn tối thiểu 0 VNĐ"
-    },
-    {
-      "aff_link": "https://go.isclix.com/deep_link/5343932115220665411?url=https%3A%2F%2Fshopee.vn%2Fsearch%3FpromotionId%3D1580243196219392%26signature%3D1b918e81ce5bf39cb52f8bb55c42ed523f4a65d1b2b2673b460f569f2bc710ac%26voucherCode%3D12AMSV79%26ref%3Dsansandeals",
-      "content": "[Bổ trứng Stafam & Hàu Biển] [Bổ trứng Stafam & Hàu Biển]-Giảm 15%-tối đa 15,000 VNĐ cho đơn tối thiểu 99,000 VNĐ",
-      "coupon_code": "12AMSV79",
-      "end_time": "2026-12-31",
-      "id": "shopee-1580243196219392",
-      "image": "https://cf.shopee.vn/file/vn-11134216-7ras8-m23qvsy03u6z58",
-      "merchant": "shopee",
-      "shop_name": "Bổ trứng Stafam & Hàu Biển",
-      "short_link": "https://radadeal.pages.dev/d/12amsv79/",
-      "title": "[Bổ trứng Stafam & Hàu Biển]-Giảm 15%-tối đa 15,000 VNĐ cho đơn tối thiểu 99,000 VNĐ"
     }
   ]
 }
