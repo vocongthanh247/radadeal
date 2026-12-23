@@ -338,7 +338,7 @@
       "slug": "p-62-1002143"
     }
   ],
-  "updated_at": "2026-12-23T01:16:52.683786607+00:00",
+  "updated_at": "2026-12-23T03:15:54.233667057+00:00",
   "vouchers": [
     {
       "aff_link": "https://go.isclix.com/deep_link/5343932115220665411?url=https%3A%2F%2Fshopee.vn%2Fsearch%3FpromotionId%3D1580874647375872%26signature%3Dd38eadcdc56efa662d9953516f2eaf925148385d8a16e6d02e1fd9682991cf71%26voucherCode%3DDANKGU%26ref%3Dsansandeals",
@@ -627,18 +627,6 @@
       "shop_name": "YETI.VN",
       "short_link": "https://radadeal.pages.dev/d/viet50d30/",
       "title": "[YETI.VN]-Giảm 30,000 VNĐ cho đơn tối thiểu 300,000 VNĐ"
-    },
-    {
-      "aff_link": "https://fast.accesstrade.com.vn/deep_link/v6/5343932115220665411/4348614231480407268?sub4=radadeal&url_enc=aHR0cHM6Ly90aWtpLnZuL2N1YS1oYW5nL2JnLXZpZXQtbmFtP3JlZj1zYW5zYW5kZWFscw%3D%3D",
-      "content": "Giảm 18% tối đa 20K.\nÁp dụng cho sản phẩm của BG Việt Nam Official Store.",
-      "coupon_code": "T12K3",
-      "end_time": "2027-02-28",
-      "id": "tiki-79794177",
-      "image": "https://vcdn.tikicdn.com/cache/128x128/ts/seller/7e/9f/64/e846fe20e9700e4404c06b6917bf66f4.jpg",
-      "merchant": "tikivn",
-      "shop_name": "BG Việt Nam Official Store",
-      "short_link": "https://radadeal.pages.dev/d/t12k3/",
-      "title": "[BG Việt Nam Official Store]-Giảm 18% tối đa 20K"
     }
   ]
 }
