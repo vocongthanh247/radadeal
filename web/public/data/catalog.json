@@ -338,7 +338,7 @@
       "slug": "p-62-1002143"
     }
   ],
-  "updated_at": "2026-12-26T01:05:33.016386903+00:00",
+  "updated_at": "2026-12-26T08:15:57.282429546+00:00",
   "vouchers": [
     {
       "aff_link": "https://fast.accesstrade.com.vn/deep_link/v6/5343932115220665411/4751584435713464237?sub4=radadeal&url_enc=aHR0cHM6Ly9zaG9wZWUudm4vc2VhcmNoP3Byb21vdGlvbklkPTE1ODMxNjcwNTIwOTEzOTImc2lnbmF0dXJlPTJiNjdlZjRmMGRhMDkzMjIwZjczNGY1MDc1ODJlOGJmMjQxNTQ1ZDc5ODc3NWIyYTBlNDM2NjZmNTM4NDc4NjEmdm91Y2hlckNvZGU9TFlSQTI1ODcmcmVmPXNhbnNhbmRlYWxz",
@@ -627,6 +627,18 @@
       "shop_name": "Leonardo",
       "short_link": "https://radadeal.pages.dev/d/ma122710/",
       "title": "[Leonardo]-Giảm 10%-tối đa 30,000 VNĐ cho đơn tối thiểu 30,000 VNĐ"
+    },
+    {
+      "aff_link": "https://fast.accesstrade.com.vn/deep_link/v6/5343932115220665411/4348614231480407268?sub4=radadeal&url_enc=aHR0cHM6Ly90aWtpLnZuL2N1YS1oYW5nL2JnLXZpZXQtbmFtP3JlZj1zYW5zYW5kZWFscw%3D%3D",
+      "content": "Giảm 18% tối đa 20K.\nÁp dụng cho sản phẩm của BG Việt Nam Official Store.",
+      "coupon_code": "T12K3",
+      "end_time": "2027-02-28",
+      "id": "tiki-79794177",
+      "image": "https://vcdn.tikicdn.com/cache/128x128/ts/seller/7e/9f/64/e846fe20e9700e4404c06b6917bf66f4.jpg",
+      "merchant": "tikivn",
+      "shop_name": "BG Việt Nam Official Store",
+      "short_link": "https://radadeal.pages.dev/d/t12k3/",
+      "title": "[BG Việt Nam Official Store]-Giảm 18% tối đa 20K"
     }
   ]
 }
